@@ -769,43 +769,63 @@ PD.app = (function () {
 
   function estApi() { return PD.est || null; }
 
-  var SOLVED_SIT = 'bb_call_btn';
-
   function solvedApi() { return PD.solved || null; }
 
-  /** 解いたデータが読み込めているか（フォールド判断を出せるか） */
-  function solvedReady() {
+  /** 解いたデータを読み込めている場面の id（'bet'＝打つ席の出題ができる場面、それ以外＝受ける席） */
+  function solvedSits(mode) {
     var S = solvedApi();
-    return !!S && S.has(SOLVED_SIT) && (typeof S.loadedCount === 'function' ? S.loadedCount(SOLVED_SIT) : S.count(SOLVED_SIT)) > 0;
+    if (!S) return [];
+    var f = mode === 'bet' ? S.ipSits : S.sits;
+    return typeof f === 'function' ? f() : [];
   }
+
+  /** 解いたデータが読み込めているか（フォールド判断を出せるか） */
+  function solvedReady() { return solvedSits('rank').length > 0; }
 
   /** 打つ側のデータ（ベット判断）も読み込めているか。出せないなら行も主ボタンも出さない */
-  function betReady() {
-    var S = solvedApi();
-    return solvedReady() && typeof S.boardIdsIp === 'function' && S.boardIdsIp(SOLVED_SIT).length > 0;
+  function betReady() { return solvedSits('bet').length > 0; }
+
+  /**
+   * フォールド判断・ベット判断の選択（場面の id か RANDOM_SEL）。want が使えればそれ、なければ記録（rsel／bsel）、
+   * それも使えなければ使える最初の場面。場面が無ければ null
+   */
+  function solvedSel(mode, want) {
+    var api = estApi();
+    var list = solvedSits(mode);
+    if (!api || !list.length) return null;
+    function ok(x) { return x === api.RANDOM_SEL || list.indexOf(x) >= 0; }
+    if (want && ok(want)) return want;
+    var rec = api.loadRec();
+    var saved = mode === 'bet' ? rec.bsel : rec.rsel;
+    return ok(saved) ? saved : list[0];
   }
 
-  /** 出題を始めるたびに、まだ読んでいない分割を裏で1つ読む（待たない。失敗しても何も起きない） */
+  /** 出題を始めるたびに、まだ読んでいない分割を裏で1つずつ読む（待たない。失敗しても何も起きない） */
   function loadMoreSolved() {
     var S = solvedApi();
     if (!S || typeof S.loadMore !== 'function') return;
-    try {
-      var p = S.loadMore(SOLVED_SIT);
-      if (p && typeof p.catch === 'function') p.catch(function () { /* 何もしない */ });
-    } catch (e) { /* 何もしない */ }
+    S.sits().forEach(function (sit) {
+      try {
+        var p = S.loadMore(sit);
+        if (p && typeof p.catch === 'function') p.catch(function () { /* 何もしない */ });
+      } catch (e) { /* 何もしない */ }
+    });
   }
 
   /** 解いたデータを読み込む。終わったら home／est（開始画面だけ）／map を描き直す。出題中は描き直さない。失敗は何も出さない */
   function loadSolved() {
     var S = solvedApi();
-    if (!S || typeof S.load !== 'function') return null;
+    if (!S || typeof S.loadAll !== 'function') return null;
     var p;
-    try { p = S.load(SOLVED_SIT); } catch (e) { return null; }
+    try { p = S.loadAll(); } catch (e) { return null; }
     if (!p || typeof p.then !== 'function') return null;
     return p.then(function (ok) {
       if (!ok) return ok;
       var v = ctx.view;
-      if (v === 'home' || v === 'map' || (v === 'est' && ctx.est && ctx.est.phase === 'setup')) go(v);
+      var m = ctx.est;
+      // 開始画面のまま読み込みが終わったら、選択を使える場面に寄せ直す
+      if (v === 'est' && m && m.phase === 'setup' && (m.mode === 'rank' || m.mode === 'bet')) m.sel = solvedSel(m.mode, m.sel);
+      if (v === 'home' || v === 'map' || (v === 'est' && m && m.phase === 'setup')) go(v);
       return ok;
     }).catch(function () { return false; });
   }
@@ -818,7 +838,7 @@ PD.app = (function () {
     var use = (mode === 'rank' || mode === 'count' || mode === 'bet') ? mode : ((rec.mode === 'rank' && solvedReady()) || (rec.mode === 'bet' && betReady()) ? rec.mode : 'count');
     if (use !== 'count' && !solvedApi()) use = 'count';
     if (mode && rec.mode !== use) { rec.mode = use; api.saveRec(rec); }
-    ctx.est = { phase: 'setup', mode: use, sel: use !== 'count' ? SOLVED_SIT : rec.sel, items: [], idx: 0, results: [], shownAt: 0, result: null };
+    ctx.est = { phase: 'setup', mode: use, sel: use !== 'count' ? solvedSel(use) : rec.sel, items: [], idx: 0, results: [], shownAt: 0, result: null };
     go('est');
   }
 
@@ -832,7 +852,7 @@ PD.app = (function () {
     rec.mode = mode;
     api.saveRec(rec);
     m.mode = mode;
-    m.sel = mode !== 'count' ? SOLVED_SIT : rec.sel;
+    m.sel = mode !== 'count' ? solvedSel(mode) : rec.sel;
     go('est');
   }
 
@@ -843,21 +863,29 @@ PD.app = (function () {
     var rec = api.loadRec();
     var st = rec.stats || {};
     if (mode === 'rank' || mode === 'bet') {
-      estStart(SOLVED_SIT, null, mode);
+      estStart(solvedSel(mode), null, mode);
       return;
     }
     var any = Object.keys(st).some(function (k) { return k.split('|')[1] === 'A'; });
     estStart(any ? rec.sel : api.RANDOM_SEL, null, 'count');
   }
 
-  /** シチュエーションの選択を覚えて開始画面を描き直す（フォールド判断は解いたデータの1つだけなので選べない） */
+  /** シチュエーションの選択を覚えて開始画面を描き直す（フォールド判断・ベット判断は、データのある場面かおまかせから選ぶ） */
   function estSelect(sel) {
     var api = estApi();
     var m = ctx.est;
     if (!api || !m) return;
     if (sel !== api.RANDOM_SEL && !api.sitById(sel)) return;
     var rec = api.loadRec();
-    if (m.mode === 'rank' || m.mode === 'bet') return;
+    if (m.mode === 'rank' || m.mode === 'bet') {
+      var use = solvedSel(m.mode, sel);
+      if (!use || use !== sel) return;
+      if (m.mode === 'bet') rec.bsel = use; else rec.rsel = use;
+      m.sel = use;
+      api.saveRec(rec);
+      go('est');
+      return;
+    }
     rec.sel = sel;
     m.sel = sel;
     api.saveRec(rec);
@@ -881,16 +909,19 @@ PD.app = (function () {
     if (use0 === 'rank' || use0 === 'bet') {
       var isBet = use0 === 'bet';
       if (isBet ? !betReady() : !solvedReady()) { toast('解いたデータを読み込めませんでした。通信できる場所で開き直してください。'); return; }
+      var rsel = solvedSel(use0, sel);
+      var rsit = rsel === api.RANDOM_SEL ? 'all' : rsel;
       var ritems = [];
       try {
-        ritems = isBet ? solvedApi().buildIpSession({ sit: SOLVED_SIT, n: solvedApi().SESSION_N })
-          : solvedApi().buildSession({ sit: SOLVED_SIT, n: solvedApi().SESSION_N });
+        ritems = isBet ? solvedApi().buildIpSession({ sit: rsit, n: solvedApi().SESSION_N })
+          : solvedApi().buildSession({ sit: rsit, n: solvedApi().SESSION_N });
       } catch (e) { ritems = []; }
       if (!ritems.length) { toast('出題を作れませんでした。もう一度試してください。'); return; }
       rec.mode = use0;
+      if (isBet) rec.bsel = rsel; else rec.rsel = rsel;
       api.saveRec(rec);
       loadMoreSolved();
-      ctx.est = { phase: 'ask', mode: use0, sel: SOLVED_SIT, filter: null, note: '', items: ritems, idx: 0, results: [], shownAt: Date.now(), result: null };
+      ctx.est = { phase: 'ask', mode: use0, sel: rsel, filter: null, note: '', items: ritems, idx: 0, results: [], shownAt: Date.now(), result: null };
       go('est');
       return;
     }

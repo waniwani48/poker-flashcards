@@ -182,11 +182,11 @@ module.exports = {
       var idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
       var sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
       ['css/ui-notes.css', 'js/notes.enc.js', 'js/notes.js'].forEach(function (f) {
-        assert.ok(idx.indexOf(f + '?v=34') >= 0, 'index.html に ' + f);
+        assert.ok(idx.indexOf(f + '?v=35') >= 0, 'index.html に ' + f);
         assert.ok(sw.indexOf("'./" + f + "'") >= 0, 'sw.js に ' + f);
       });
       assert.ok(idx.indexOf('js/notes.enc.js') < idx.indexOf('js/notes.js?') && idx.indexOf('js/notes.js?') < idx.indexOf('js/ui/guide.js'), '読み込み順');
-      assert.ok(/var V = '34'/.test(sw));
+      assert.ok(/var V = '35'/.test(sw));
       var gcss = fs.readFileSync(path.join(ROOT, 'css', 'ui-guide.css'), 'utf8');
       assert.ok(/\.pd-notes-open\s*\{[^}]*min-height:\s*44px/.test(gcss) && /\.pd-notes-form \.pd-input\s*\{[^}]*min-height:\s*44px/.test(gcss), '44px');
     } finally {

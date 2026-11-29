@@ -637,6 +637,8 @@ PD.est = (function () {
     if (obj.mode === 'count' || obj.mode === 'rank' || obj.mode === 'bet') rec.mode = obj.mode;
     var rs = sitById(obj.rsel);
     if (obj.rsel === RANDOM_SEL || (rs && rs.role === 'defend')) rec.rsel = obj.rsel;
+    var bs = sitById(obj.bsel);   // ベット判断の選択も、受ける席の id で覚える
+    if (obj.bsel === RANDOM_SEL || (bs && bs.role === 'defend')) rec.bsel = obj.bsel;
     if (isObj(obj.stats)) {
       Object.keys(obj.stats).forEach(function (k) {
         var s = obj.stats[k];

@@ -1,6 +1,7 @@
 // premise-drill: PD.solved。「フォールド判断」練習の中身（純粋ロジック。DOM は触らない）。
 //   ソルバーで実際に解いたボード（data/solved/<sit>.json）の答えをそのまま出題に使う。目安の並びでは答えを決めない。
-//   load(sit) / setData(sit, obj) / has / boardIds / count / note : データの読み込みと参照（読み込みは差し替え可）
+//   load(sit) / loadAll() / setData(sit, obj) / has / boardIds / count / note : データの読み込みと参照（読み込みは差し替え可）
+//   meta(sit) / sits() / ipSits() : 場面ごとの情報（打つ席・ポットの種類・席の名前・前提・枚数）と、出題できる場面の一覧。出題の sit に 'all' を渡すと場面を等確率で選ぶ
 //   decode(sit, board)        : コンボごとの状態（F／f／k／K）を、ハンドと区分に結びつける。数が合わなければ null
 //   cellView(decoded, size, heroHand) : 13×13 のレンジ表の各マス { hand, kind, part, target }
 //   decodeIp / ipCellView / makeIpItem / buildIpSession / ipSummary : 打つ側（ベット判断）。J＝判断／Q＝チェックの量／R＝区分のベット率／H＝降ろせるハンドの中身
@@ -40,7 +41,11 @@ PD.solved = (function () {
   var CAT_LABEL = { rest: '残り（Q以下）', kHigh: 'Kハイ', aHigh: 'Aハイ', draw: 'ドロー', pairPlus: 'ペア以上' };
   var TYPE_LABEL = { D: '判断', N: '量', P: '量', J: '判断', Q: '量', R: '量', H: '降ろせるハンド' };
 
-  var store = {};          // sit -> { boards, note, ipSit, total, entry, loaded, pending, decoded, decodedIp, usable, usableIp }
+  var ALL = 'all';
+  var DEFAULT_META = { ipSit: 'btn_open', mode: 'ipbet', potName: 'シングルレイズドポット', defSeat: 'BB', betSeat: 'BTN' };
+  var META_KEYS = ['ipSit', 'mode', 'potName', 'defSeat', 'betSeat'];
+
+  var store = {};          // sit -> { boards, note, ipSit, mode, potName, defSeat, betSeat, total, entry, loaded, pending, decoded, decodedIp, usable, usableIp }
   var fetcher = null;      // テスト用の差し替え
 
   function est() { return PD.est; }
@@ -66,7 +71,7 @@ PD.solved = (function () {
   function validObj(o) { return !!o && typeof o === 'object' && o.boards && typeof o.boards === 'object'; }
 
   function newStore() {
-    return { boards: {}, note: '', ipSit: '', total: null, entry: null, loaded: {}, pending: {}, decoded: {}, decodedIp: {}, usable: null, usableIp: null };
+    return { boards: {}, note: '', ipSit: '', mode: '', potName: '', defSeat: '', betSeat: '', total: null, entry: null, loaded: {}, pending: {}, decoded: {}, decodedIp: {}, usable: null, usableIp: null };
   }
 
   /** 分割（または全体）のボードを手元に足す。同じボードは新しい方で置き換え、展開済みの結果は捨てる */
@@ -79,7 +84,12 @@ PD.solved = (function () {
     s.usable = null;
     s.usableIp = null;
     if (typeof obj.note === 'string' && obj.note) s.note = obj.note;
-    if (typeof obj.ipSit === 'string' && obj.ipSit) s.ipSit = obj.ipSit;
+    setMeta(s, obj);
+  }
+
+  /** 場面の情報（打つ席・ポットの種類・席の名前）を、あるものだけ写す */
+  function setMeta(s, o) {
+    META_KEYS.forEach(function (k) { if (o && typeof o[k] === 'string' && o[k]) s[k] = o[k]; });
   }
 
   /** 同期で差し込む（テスト用。1つの分割として扱う）。取り込み済みの展開結果は捨てる */
@@ -113,7 +123,7 @@ PD.solved = (function () {
           s.entry = ent;
           s.total = typeof ent.boards === 'number' ? ent.boards : null;
           if (typeof ent.note === 'string' && ent.note && !s.note) s.note = ent.note;
-          if (typeof ent.ipSit === 'string' && ent.ipSit) s.ipSit = ent.ipSit;
+          setMeta(s, ent);
           s.loaded[file] = true;
           mergeChunk(s, obj);
           return true;
@@ -129,28 +139,46 @@ PD.solved = (function () {
    * 読んだ分割はメモリに足していく。失敗は reject せず false
    */
   function load(sit, rng) {
+    return withIndex(function (idx) { return loadFrom(idx, sit, rng); });
+  }
+
+  /** index.json を読んで fn(idx) を呼ぶ。失敗は false */
+  function withIndex(fn) {
     var f = getFetch();
     if (!f) return Promise.resolve(false);
     try {
       return Promise.resolve(f(DIR + 'index.json', { cache: 'no-cache' })).then(function (res) {
         if (!res || !res.ok) return false;
-        return res.json().then(function (idx) {
-          var ent = idx && idx.sits && idx.sits[sit];
-          if (!ent) return false;
-          var files = chunkFiles(ent);
-          if (!files.length) {
-            if (!ent.file) return false;
-            return fetchChunk(sit, ent, ent.file);
-          }
-          var s = store[sit];
-          var left = files.filter(function (x) { return !(s && s.loaded[x]); });
-          if (!left.length) { s.entry = ent; s.total = typeof ent.boards === 'number' ? ent.boards : s.total; return true; }
-          return fetchChunk(sit, ent, pickOne(left, rng));
-        });
+        return res.json().then(fn);
       }).catch(function () { return false; });
     } catch (e) {
       return Promise.resolve(false);
     }
+  }
+
+  function loadFrom(idx, sit, rng) {
+    var ent = idx && idx.sits && idx.sits[sit];
+    if (!ent) return Promise.resolve(false);
+    var files = chunkFiles(ent);
+    if (!files.length) {
+      if (!ent.file) return Promise.resolve(false);
+      return fetchChunk(sit, ent, ent.file);
+    }
+    var s = store[sit];
+    var left = files.filter(function (x) { return !(s && s.loaded[x]); });
+    if (!left.length) { s.entry = ent; s.total = typeof ent.boards === 'number' ? ent.boards : s.total; return Promise.resolve(true); }
+    return fetchChunk(sit, ent, pickOne(left, rng));
+  }
+
+  /** 索引にある全場面について、分割を1つずつ読む。1つでも読めたら true。失敗は reject しない */
+  function loadAll(rng) {
+    return withIndex(function (idx) {
+      var keys = (idx && idx.sits) ? Object.keys(idx.sits) : [];
+      if (!keys.length) return false;
+      return Promise.all(keys.map(function (k) {
+        return loadFrom(idx, k, rng).catch(function () { return false; });
+      })).then(function (oks) { return oks.some(function (x) { return x === true; }); });
+    });
   }
 
   /** まだ読んでいない分割を1つ読む（無ければ何もしない＝false）。待たなくてよい */
@@ -180,7 +208,33 @@ PD.solved = (function () {
   function note(sit) { return (store[sit] && store[sit].note) || ''; }
 
   /** 打つ側のシチュエーション id（データに無ければ btn_open） */
-  function ipSit(sit) { return (store[sit] && store[sit].ipSit) || 'btn_open'; }
+  function ipSit(sit) { return (store[sit] && store[sit].ipSit) || DEFAULT_META.ipSit; }
+
+  function metaVal(sit, k) { return (store[sit] && store[sit][k]) || DEFAULT_META[k]; }
+
+  /** 場面の情報 { ipSit, mode:'ipbet'|'oopbet', potName, defSeat, betSeat, note, count, loaded } */
+  function meta(sit) {
+    return {
+      ipSit: ipSit(sit), mode: metaVal(sit, 'mode'), potName: metaVal(sit, 'potName'),
+      defSeat: metaVal(sit, 'defSeat'), betSeat: metaVal(sit, 'betSeat'),
+      note: note(sit), count: count(sit), loaded: loadedCount(sit)
+    };
+  }
+
+  /** 登録簿の並び（受ける側の id）。登録簿に無いものは後ろ（挿入順） */
+  function sortSits(list) {
+    var E = est();
+    var order = (E && typeof E.orderedSits === 'function') ? E.orderedSits().map(function (x) { return x.id; }) : [];
+    return list.map(function (id, i) { var p = order.indexOf(id); return { id: id, i: i, p: p < 0 ? 9999 : p }; })
+      .sort(function (a, b) { return (a.p - b.p) || (a.i - b.i); })
+      .map(function (x) { return x.id; });
+  }
+
+  /** データを読み込めた場面（フォールド判断の出題ができるもの） */
+  function sits() { return sortSits(Object.keys(store).filter(function (k) { return usableIds(k).length > 0; })); }
+
+  /** 打つ席の出題ができる場面 */
+  function ipSits() { return sortSits(Object.keys(store).filter(function (k) { return boardIdsIp(k).length > 0; })); }
 
   /** データにあるボードの id（順は保存順）。数が合わず使えないものは含めない */
   function boardIds(sit) { return store[sit] ? usableIds(sit) : []; }
@@ -286,7 +340,7 @@ PD.solved = (function () {
     if (typeof info.ipn !== 'number' || typeof info.ips !== 'string') return null;
     var b = parseFlop(board);
     if (!b) return null;
-    var combos = listCombos(E.weightsFor(ipSit(sit)), b);
+    var combos = listCombos(E.weightsFor(ipSit(sit), PD.rangeData.bb_vs_btn_25), b);
     if (combos.length !== info.ipn || info.ips.length !== combos.length || !/^[BbcC]+$/.test(info.ips)) return null;
     var j;
     for (j = 0; j < combos.length; j++) { combos[j].st = info.ips.charAt(j); combos[j].ah = {}; combos[j].bl = {}; }
@@ -435,7 +489,7 @@ PD.solved = (function () {
     item.answer = o.answer;
     item.value = ent.fold;
     item.cat = 'total';
-    item.q = 'このボードで、BB は ' + size + '% ベットに全体の何%をフォールドする？';
+    item.q = 'このボードで、' + metaVal(sit, 'defSeat') + ' は ' + size + '% ベットに全体の何%をフォールドする？';
     item.display = displayOf(decoded.board, null, r);
     return item;
   }
@@ -467,25 +521,30 @@ PD.solved = (function () {
     return item;
   }
 
+  /** 直前のボードを避けた候補（ボードが4枚以上あるときだけ） */
+  function poolOf(ids, avoid) {
+    if (avoid && ids.length >= 4) {
+      var rest = ids.filter(function (b) { return b !== avoid; });
+      if (rest.length) return rest;
+    }
+    return ids;
+  }
+
   /**
    * 1問を作る。spec = { type:'D'|'N'|'P', sit, avoid?（直前のボード。ボードが4枚以上あれば避ける） }
    * 共通：{ type, sit, board, bcls, size, opts, answer, cat, q, display:{ board, hero?, map } }。D は hero:{ cards, hand, cat }
    * P で聞ける区分が引けなければ N にする。引けなければ null。
    */
   function makeItem(spec, rng) {
-    var sit = spec && spec.sit;
+    var sit0 = spec && spec.sit;
     var r = rnd(rng);
-    var ids = boardIds(sit);
-    if (!ids.length) return null;
+    var list = sit0 === ALL ? sits() : (boardIds(sit0).length ? [sit0] : []);
+    if (!list.length) return null;
     var type = (spec && (spec.type === 'N' || spec.type === 'P')) ? spec.type : 'D';
-    var pool = ids;
-    if (spec && spec.avoid && ids.length >= 4) {
-      var rest = ids.filter(function (b) { return b !== spec.avoid; });
-      if (rest.length) pool = rest;
-    }
     var tries;
     for (tries = 0; tries < 30; tries++) {
-      var decoded = decode(sit, pickOne(pool, r));
+      var sit = pickOne(list, r);
+      var decoded = decode(sit, pickOne(poolOf(boardIds(sit), spec && spec.avoid), r));
       if (!decoded) continue;
       var sizes = sizesOf(decoded);
       if (!sizes.length) continue;
@@ -497,7 +556,7 @@ PD.solved = (function () {
       if (item) return item;
       if (type === 'P' && tries >= 9) break;   // 聞ける区分が見つからない → N にする
     }
-    if (type === 'P') return makeItem({ type: 'N', sit: sit, avoid: spec.avoid }, r);
+    if (type === 'P') return makeItem({ type: 'N', sit: sit0, avoid: spec.avoid }, r);
     return null;
   }
 
@@ -592,7 +651,7 @@ PD.solved = (function () {
     item.opts = ['bet', 'check'];
     item.answer = wantBet ? 'bet' : 'check';
     item.cat = cb.cat;
-    item.q = 'BB がチェック。このハンドは？';
+    item.q = metaVal(sit, 'mode') === 'oopbet' ? 'フロップ、最初の番。このハンドは？' : metaVal(sit, 'defSeat') + ' がチェック。このハンドは？';
     item.display = displayOf(decoded.board, cb.cards, r);
     return item;
   }
@@ -606,7 +665,7 @@ PD.solved = (function () {
     item.answer = o.answer;
     item.value = ip[0];
     item.cat = 'total';
-    item.q = 'このボードで、BTN は全体の何%をチェックする？';
+    item.q = 'このボードで、' + metaVal(sit, 'betSeat') + ' は全体の何%をチェックする？';
     item.display = displayOf(decoded.board, null, r);
     return item;
   }
@@ -667,18 +726,14 @@ PD.solved = (function () {
    * R で聞ける区分が引けなければ Q。引けなければ null。
    */
   function makeIpItem(spec, rng) {
-    var sit = spec && spec.sit;
+    var sit0 = spec && spec.sit;
     var r = rnd(rng);
-    var ids = boardIdsIp(sit);
-    if (!ids.length) return null;
+    var list = sit0 === ALL ? ipSits() : (boardIdsIp(sit0).length ? [sit0] : []);
+    if (!list.length) return null;
     var type = (spec && (spec.type === 'Q' || spec.type === 'R' || spec.type === 'H')) ? spec.type : 'J';
-    var pool = ids;
-    if (spec && spec.avoid && ids.length >= 4) {
-      var rest = ids.filter(function (b) { return b !== spec.avoid; });
-      if (rest.length) pool = rest;
-    }
     for (var tries = 0; tries < 30; tries++) {
-      var decoded = decodeIp(sit, pickOne(pool, r));
+      var sit = pickOne(list, r);
+      var decoded = decodeIp(sit, pickOne(poolOf(boardIdsIp(sit), spec && spec.avoid), r));
       if (!decoded) continue;
       var item = null;
       if (type === 'J') item = drawJ(sit, decoded, r);
@@ -688,7 +743,7 @@ PD.solved = (function () {
       if (item) return item;
       if (type === 'R' && tries >= 9) break;
     }
-    if (type === 'R') return makeIpItem({ type: 'Q', sit: sit, avoid: spec.avoid }, r);
+    if (type === 'R') return makeIpItem({ type: 'Q', sit: sit0, avoid: spec.avoid }, r);
     return null;
   }
 
@@ -819,6 +874,10 @@ PD.solved = (function () {
     CAT_LABEL: CAT_LABEL,
     setFetch: setFetch,
     load: load,
+    loadAll: loadAll,
+    meta: meta,
+    sits: sits,
+    ipSits: ipSits,
     loadMore: loadMore,
     setData: setData,
     has: has,

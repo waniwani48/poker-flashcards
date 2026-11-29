@@ -83,7 +83,7 @@ function run(assert) {
   var nodes = PD.rangeData.nodes;
   var sits = PD.rangeData.situations;
   assert.ok(nodes.filter(function (n) { return n.check; }).length === 3, '3場面すべてに check');
-  assert.ok(sits.filter(function (s) { return s.check; }).length === 7, '7 シチュエーションすべてに check');
+  assert.ok(sits.filter(function (s) { return s.check; }).length === 8, '8 シチュエーションすべてに check');
 
   // 不合格は全部まとめて出す（最初の1件で止めない）
   var allBad = [];

@@ -723,46 +723,136 @@ module.exports = {
         });
       });
       assert.strictEqual(S.count(SIT), ids.length, '全ボードが使える');
-      // ---- 実物（打つ側）：索引に載っている全分割 ----
-      var ent = idx.sits[SIT];
-      assert.ok(Array.isArray(ent.chunks) && ent.chunks.length >= 1, '索引は分割つき');
-      assert.strictEqual(ent.chunks.reduce(function (a, c) { return a + c.boards; }, 0), ent.boards, '分割のボード数の合計が総数');
-      assert.ok(typeof ent.ipSit === 'string' && E.sitById(ent.ipSit), '打つ側の席が登録簿にある');
-      var allChunk = { v: 2, boards: {}, note: '' };
-      var seenIp = {};
-      ent.chunks.forEach(function (ch) {
-        var co = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'solved', ch.file), 'utf8'));
-        assert.strictEqual(Object.keys(co.boards).length, ch.boards, ch.file + ' のボード数');
-        Object.keys(co.boards).forEach(function (b) {
-          assert.ok(!seenIp[b], b + ' が分割をまたいで重複していない');
-          seenIp[b] = true;
-          allChunk.boards[b] = co.boards[b];
-          var info = co.boards[b];
-          assert.strictEqual(typeof info.ipn, 'number');
-          assert.strictEqual(info.ips.length, info.ipn, b + ' の ips の長さ');
-          assert.ok(/^[BbcC]+$/.test(info.ips), b + ' の ips は BbcC だけ');
-          info.r.forEach(function (r) {
-            assert.strictEqual(r.ah.length, info.ipn, b + ' ' + r.size + ' の ah の長さ');
-            assert.ok(/^[0123?]+$/.test(r.ah), b + ' の ah は 0123? だけ');
-            assert.strictEqual(r.bl.length, info.ipn, b + ' ' + r.size + ' の bl の長さ');
-            assert.ok(/^[+\-=]+$/.test(r.bl), b + ' の bl は +-= だけ');
+      // ---- 実物：索引に載っている全場面・全分割（受ける席・打つ席とも、全ボードで並びの数が合うこと） ----
+      var sitKeys = Object.keys(idx.sits);
+      assert.ok(sitKeys.indexOf('bb_call_btn') >= 0 && sitKeys.indexOf('btn_call_3bet') >= 0, '2場面が索引にある');
+      var realBySit = {};
+      sitKeys.forEach(function (key) {
+        var ent = idx.sits[key];
+        assert.ok(E.sitById(key), key + ' が登録簿にある');
+        assert.ok(Array.isArray(ent.chunks) && ent.chunks.length >= 1, key + ' の索引は分割つき');
+        assert.strictEqual(ent.chunks.reduce(function (a, c) { return a + c.boards; }, 0), ent.boards, key + ' の分割のボード数の合計が総数');
+        assert.ok(typeof ent.ipSit === 'string' && E.sitById(ent.ipSit), key + ' の打つ側の席が登録簿にある');
+        assert.ok(ent.mode === 'ipbet' || ent.mode === 'oopbet', key + ' の mode');
+        ['potName', 'defSeat', 'betSeat', 'note'].forEach(function (k) { assert.ok(typeof ent[k] === 'string' && ent[k].length > 0, key + ' の ' + k); });
+        var allChunk = { v: 2, boards: {} };
+        var seenIp = {};
+        ent.chunks.forEach(function (ch) {
+          var co = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'solved', ch.file), 'utf8'));
+          assert.strictEqual(Object.keys(co.boards).length, ch.boards, ch.file + ' のボード数');
+          Object.keys(co.boards).forEach(function (b) {
+            assert.ok(!seenIp[b], key + ' ' + b + ' が分割をまたいで重複していない');
+            seenIp[b] = true;
+            allChunk.boards[b] = co.boards[b];
+            var info = co.boards[b];
+            assert.strictEqual(typeof info.ipn, 'number');
+            assert.strictEqual(info.ips.length, info.ipn, b + ' の ips の長さ');
+            assert.ok(/^[BbcC]+$/.test(info.ips), b + ' の ips は BbcC だけ');
+            info.r.forEach(function (r) {
+              assert.strictEqual(r.ah.length, info.ipn, b + ' ' + r.size + ' の ah の長さ');
+              assert.ok(/^[0123?]+$/.test(r.ah), b + ' の ah は 0123? だけ');
+              assert.strictEqual(r.bl.length, info.ipn, b + ' ' + r.size + ' の bl の長さ');
+              assert.ok(/^[+\-=]+$/.test(r.bl), b + ' の bl は +-= だけ');
+            });
+            var shareSum = 0;
+            Object.keys(info.ipc).forEach(function (c) { shareSum += info.ipc[c][0]; });
+            assert.ok(shareSum >= 99 && shareSum <= 101, b + ' の ipc のレンジ比の合計 ' + shareSum);
+            var ipSum = info.ip[0] + info.ip[1] + info.ip[2];
+            assert.ok(ipSum >= 99 && ipSum <= 101, b + ' の ip の合計 ' + ipSum);
           });
-          var shareSum = 0;
-          Object.keys(info.ipc).forEach(function (c) { shareSum += info.ipc[c][0]; });
-          assert.ok(shareSum >= 99 && shareSum <= 101, b + ' の ipc のレンジ比の合計 ' + shareSum);
-          var ipSum = info.ip[0] + info.ip[1] + info.ip[2];
-          assert.ok(ipSum >= 99 && ipSum <= 101, b + ' の ip の合計 ' + ipSum);
         });
+        realBySit[key] = Object.assign({ ipSit: ent.ipSit, mode: ent.mode, potName: ent.potName, defSeat: ent.defSeat, betSeat: ent.betSeat, note: ent.note }, allChunk);
+        S.setData(key, realBySit[key]);
+        var badBoards = [];
+        Object.keys(allChunk.boards).forEach(function (b) {
+          var info = allChunk.boards[b];
+          if (!S.decode(key, b)) badBoards.push(key + ' ' + b + '（受ける席：n=' + info.n + ' / 並び=' + (S.decode(key, b) ? 'ok' : 'ng') + '）');
+          if (!S.decodeIp(key, b)) badBoards.push(key + ' ' + b + '（打つ席：ipn=' + info.ipn + '）');
+        });
+        assert.deepStrictEqual(badBoards, [], '並びの数が合わないボード');
+        assert.strictEqual(S.boardIds(key).length, ent.boards, key + ' の全ボードが受ける席で使える');
+        assert.strictEqual(S.boardIdsIp(key).length, ent.boards, key + ' の全ボードが打つ席で使える');
+        var ris = S.buildIpSession({ sit: key, rng: mulberry(12) });
+        assert.strictEqual(ris.length, 10);
+        assert.strictEqual(ris.map(function (x) { return x.type; }).join(''), 'JJQJHRJJHJ');
+        var rs = S.buildSession({ sit: key, rng: mulberry(11) });
+        assert.strictEqual(rs.length, 10);
+        var mt = S.meta(key);
+        assert.deepStrictEqual([mt.ipSit, mt.mode, mt.potName, mt.defSeat, mt.betSeat, mt.note, mt.count, mt.loaded],
+          [ent.ipSit, ent.mode, ent.potName, ent.defSeat, ent.betSeat, ent.note, ent.boards, ent.boards], key + ' の meta');
       });
-      S.setData(SIT, Object.assign({ ipSit: ent.ipSit, note: ent.note }, allChunk));
-      Object.keys(allChunk.boards).forEach(function (b) { assert.ok(S.decodeIp(SIT, b), b + ' が decodeIp できる'); });
-      assert.strictEqual(S.boardIdsIp(SIT).length, ent.boards, '全ボードが打つ側でも使える');
-      var ris = S.buildIpSession({ sit: SIT, rng: mulberry(12) });
-      assert.strictEqual(ris.length, 10);
-      assert.strictEqual(ris.map(function (x) { return x.type; }).join(''), 'JJQJHRJJHJ');
-      // 実物で出題も回る
-      var rs = S.buildSession({ sit: SIT, rng: mulberry(11) });
-      assert.strictEqual(rs.length, 10);
+      assert.deepStrictEqual(S.sits(), ['bb_call_btn', 'btn_call_3bet'], 'データのある場面（登録簿の順）');
+      assert.deepStrictEqual(S.ipSits(), ['bb_call_btn', 'btn_call_3bet']);
+
+      // ---- 複数場面：'all'・席の名前・ボード1枚 ----
+      var oneBoard = function (key, seats) {
+        var o = JSON.parse(JSON.stringify(realBySit[key]));
+        var b0 = Object.keys(o.boards)[0];
+        var only = {}; only[b0] = o.boards[b0];
+        o.boards = only;
+        Object.keys(seats || {}).forEach(function (k) { o[k] = seats[k]; });
+        return o;
+      };
+      S.setData('bb_call_btn', oneBoard('bb_call_btn'));
+      S.setData('btn_call_3bet', oneBoard('btn_call_3bet'));
+      var mix = S.buildSession({ sit: 'all', n: 40, rng: mulberry(5) });
+      var seenSits = {};
+      mix.forEach(function (x) { seenSits[x.sit] = (seenSits[x.sit] || 0) + 1; });
+      assert.ok(seenSits.bb_call_btn > 8 && seenSits.btn_call_3bet > 8, "'all' は両方の場面から出る：" + JSON.stringify(seenSits));
+      var mixIp = S.buildIpSession({ sit: 'all', n: 40, rng: mulberry(6) });
+      var seenIpSits = {};
+      mixIp.forEach(function (x) { seenIpSits[x.sit] = true; assert.strictEqual(x.ipSit, S.meta(x.sit).ipSit); });
+      assert.ok(seenIpSits.bb_call_btn && seenIpSits.btn_call_3bet, "打つ席の 'all' も両方");
+      // 場面を等確率で選ぶ（ボード数に比例しない）
+      var many = S.buildSession({ sit: 'all', n: 400, rng: mulberry(8) });
+      var c3 = many.filter(function (x) { return x.sit === 'btn_call_3bet'; }).length;
+      assert.ok(c3 > 140 && c3 < 260, '場面は等確率：' + c3 + '/400');
+      // ボードが1枚の場面でも10問（同じボードが続いてよい）
+      var one = S.buildSession({ sit: 'btn_call_3bet', rng: mulberry(9) });
+      assert.strictEqual(one.length, 10);
+      assert.ok(one.every(function (x) { return x.board === Object.keys(realBySit.btn_call_3bet.boards)[0]; }));
+      var oneIp = S.buildIpSession({ sit: 'btn_call_3bet', rng: mulberry(10) });
+      assert.strictEqual(oneIp.length, 10);
+      // 問いの文：席の名前（oopbet は最初の番）
+      var jOop = oneIp.filter(function (x) { return x.type === 'J'; })[0];
+      assert.strictEqual(jOop.q, 'フロップ、最初の番。このハンドは？');
+      assert.strictEqual(oneIp.filter(function (x) { return x.type === 'Q'; })[0].q, 'このボードで、BB は全体の何%をチェックする？');
+      assert.strictEqual(one.filter(function (x) { return x.type === 'N'; })[0].q.indexOf('このボードで、BTN は '), 0);
+      var jIp = S.buildIpSession({ sit: 'bb_call_btn', rng: mulberry(10) }).filter(function (x) { return x.type === 'J'; })[0];
+      assert.strictEqual(jIp.q, 'BB がチェック。このハンドは？');
+      // 席の名前は場面のデータに従う
+      S.setData('btn_call_3bet', oneBoard('btn_call_3bet', { defSeat: 'SB', betSeat: 'CO', mode: 'ipbet' }));
+      assert.strictEqual(S.buildSession({ sit: 'btn_call_3bet', rng: mulberry(9) }).filter(function (x) { return x.type === 'N'; })[0].q.indexOf('このボードで、SB は '), 0);
+      var q2 = S.buildIpSession({ sit: 'btn_call_3bet', rng: mulberry(10) });
+      assert.strictEqual(q2.filter(function (x) { return x.type === 'Q'; })[0].q, 'このボードで、CO は全体の何%をチェックする？');
+      assert.strictEqual(q2.filter(function (x) { return x.type === 'J'; })[0].q, 'SB がチェック。このハンドは？');
+      // 使える場面が無ければ null
+      S.setData('bb_call_btn', null);
+      S.setData('btn_call_3bet', null);
+      assert.deepStrictEqual(S.sits(), []);
+      assert.strictEqual(S.makeItem({ type: 'D', sit: 'all' }, mulberry(1)), null);
+      assert.strictEqual(S.makeIpItem({ type: 'J', sit: 'all' }, mulberry(1)), null);
+
+      // ---- loadAll：索引にある全場面を1つずつ ----
+      S.setFetch(function (url) {
+        var f = String(url).replace(/\?.*$/, '').replace(/^.*\//, '');
+        return Promise.resolve(okRes(JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'solved', f), 'utf8'))));
+      });
+      return S.loadAll().then(function (ok) {
+        assert.strictEqual(ok, true);
+        assert.deepStrictEqual(S.sits(), ['bb_call_btn', 'btn_call_3bet']);
+        assert.strictEqual(S.meta('btn_call_3bet').mode, 'oopbet');
+        assert.strictEqual(S.meta('btn_call_3bet').defSeat, 'BTN');
+        assert.strictEqual(S.meta('btn_call_3bet').betSeat, 'BB');
+        assert.strictEqual(S.meta('btn_call_3bet').potName, '3ベットポット');
+        S.setFetch(function () { return Promise.reject(new Error('offline')); });
+        return S.loadAll();
+      }).then(function (ok2) {
+        assert.strictEqual(ok2, false, '通信失敗は false');
+        S.setFetch(null);
+        S.setData('bb_call_btn', null);
+        S.setData('btn_call_3bet', null);
+      });
     });
     return p.then(function () { S.setFetch(null); delete PD.solved; });
     });

@@ -32,25 +32,33 @@ PD.ui.est = (function () {
   var BTN_LABEL = { fold: 'フォールド', keep: '続ける', bet: 'ベット', check: 'チェック' };
   var BL_MORE = 'このハンドを持っていると、相手のフォールドは少し増えます（相手が続けるハンドの一部を、自分が持っているため）。';
   var BL_LESS = 'このハンドを持っていると、相手のフォールドは少し減ります（相手がフォールドするハンドの一部を、自分が持っているため）。';
-  var SOLVED_SITS = ['bb_call_btn'];
+  var PREMISE_EACH = '場面ごとの前提は、出題のときに表示します。';
 
   function isBet(item) { return !!item && (item.type === 'J' || item.type === 'Q' || item.type === 'R' || item.type === 'H'); }
   /** 解いたボードの出題（フォールド判断 D／N／P、ベット判断 J／Q／R／H） */
   function isSolved(item) { return !!item && (item.type === 'D' || item.type === 'N' || item.type === 'P' || isBet(item)); }
   function hasHero(item) { return !!item && (item.type === 'D' || item.type === 'J' || item.type === 'H'); }
   function solvedApi() { return PD.solved || null; }
-  /** 解いたデータが読み込めているシチュエーション（今は1つ） */
-  function solvedSit() {
+  /** 解いたデータが読み込めている場面の id（mode 'rank'＝フォールド判断（受ける席）／'bet'＝ベット判断（打つ席）） */
+  function sitsFor(mode) {
     var api = solvedApi();
-    if (!api) return null;
-    for (var i = 0; i < SOLVED_SITS.length; i++) if (api.has(SOLVED_SITS[i])) return SOLVED_SITS[i];
-    return null;
+    if (!api) return [];
+    if (mode === 'bet') return typeof api.ipSits === 'function' ? api.ipSits() : [];
+    return typeof api.sits === 'function' ? api.sits() : [];
   }
-  /** 打つ側のデータ（ベット判断）が読み込めているシチュエーション */
-  function betSit() {
-    var api = solvedApi();
-    var sit = solvedSit();
-    return (sit && typeof api.boardIdsIp === 'function' && api.boardIdsIp(sit).length > 0) ? sit : null;
+  /** 開始画面で選んでいるもの：場面の id か おまかせ（RANDOM_SEL）。使えない選択は使える最初の場面に寄せる。場面が無ければ null */
+  function selFor(m, mode) {
+    var list = sitsFor(mode);
+    if (!list.length) return null;
+    var rnd = estApi() ? estApi().RANDOM_SEL : 'random';
+    var sel = m && m.sel;
+    if (sel === rnd || list.indexOf(sel) >= 0) return sel;
+    return list[0];
+  }
+  /** 場面のチップの名前（受ける席の練習は受ける席、打つ席の練習は打つ席の登録簿の short） */
+  function chipLabel(sit, mode) {
+    var S = solvedApi();
+    return sitLabelShort(mode === 'bet' ? S.meta(sit).ipSit : sit);
   }
 
   function esc(s) {
@@ -102,64 +110,52 @@ PD.ui.est = (function () {
     '</div>';
   }
 
-  /** 解いたボードの枚数（読み込み済みの数つき）と前提（データの note） */
-  function metaHtml(S, sit) {
-    return '<p class="pd-small pd-mute pd-est-solved-meta">解いたボード：<span class="pd-mono">' + S.count(sit) + '</span> 枚（読み込み済み <span class="pd-mono">' + S.loadedCount(sit) + '</span> 枚）</p>' +
-      (S.note(sit) ? '<p class="pd-small pd-mute pd-est-solved-note">' + esc(S.note(sit)) + '</p>' : '');
+  /** 解いたボードの枚数（読み込み済みの数つき）と前提（データの note）。おまかせは合計の枚数と、前提は出題のときに出す旨の1行 */
+  function metaHtml(S, mode, sel) {
+    var rnd = estApi().RANDOM_SEL;
+    var cnt = 0;
+    var ld = 0;
+    var list = sel === rnd ? sitsFor(mode) : [sel];
+    list.forEach(function (k) { var mt = S.meta(k); cnt += mt.count; ld += mt.loaded; });
+    return '<p class="pd-small pd-mute pd-est-solved-meta">解いたボード：<span class="pd-mono">' + cnt + '</span> 枚（読み込み済み <span class="pd-mono">' + ld + '</span> 枚）</p>' +
+      (sel === rnd
+        ? '<p class="pd-small pd-mute pd-est-solved-note">' + esc(PREMISE_EACH) + '</p>'
+        : (S.meta(sel).note ? '<p class="pd-small pd-mute pd-est-solved-note">' + esc(S.meta(sel).note) + '</p>' : ''));
   }
 
-  /** 開始画面（ベット判断）：打つ側の席。読み込めなければ理由を出して始められない */
-  function setupBetHtml(m) {
-    var sit = betSit();
+  /** 開始画面（フォールド判断・ベット判断）：データのある場面をチップで並べる＋おまかせ。読み込めなければ理由を出して始められない */
+  function setupSolvedHtml(m, mode) {
     var S = solvedApi();
+    var sel = selFor(m, mode);
+    var isBetMode = mode === 'bet';
+    var group = isBetMode ? 'attack' : 'defend';
     var body;
-    if (sit) {
+    if (sel) {
+      var rnd = estApi().RANDOM_SEL;
+      var chip = function (id, label) {
+        var on = id === sel;
+        return '<button type="button" class="pd-chip pd-est-chip' + (on ? ' on' : '') + '" data-act="sel" data-v="' + esc(id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(label) + '</button>';
+      };
+      var chips = sitsFor(mode).map(function (id) { return chip(id, chipLabel(id, mode)); }).join('');
       body =
-        '<div class="pd-est-group" data-group="attack"><p class="pd-est-sublabel">' + esc(GROUP_LABEL.attack) + '</p>' +
-          '<div class="pd-est-chips" role="group" aria-label="' + esc(GROUP_LABEL.attack) + '">' +
-            '<span class="pd-chip pd-est-chip on" aria-current="true">' + esc(sitLabel(S.ipSit(sit))) + '</span></div></div>' +
-        '<p class="pd-small pd-mute pd-est-how">' + esc(HOW_BET) + '</p>' +
-        metaHtml(S, sit);
+        '<div class="pd-est-group" data-group="' + group + '"><p class="pd-est-sublabel">' + esc(GROUP_LABEL[group]) + '</p>' +
+          '<div class="pd-est-chips" role="group" aria-label="' + esc(GROUP_LABEL[group]) + '">' + chips + '</div></div>' +
+        '<div class="pd-est-group" data-group="random"><div class="pd-est-chips" role="group" aria-label="おまかせ">' +
+          chip(rnd, 'おまかせ（毎問ランダム）') + '</div></div>' +
+        '<p class="pd-small pd-mute pd-est-how">' + esc(isBetMode ? HOW_BET : HOW_SOLVED) + '</p>' +
+        metaHtml(S, mode, sel);
     } else {
       body = '<p class="pd-est-nodata" role="alert">' + esc(NO_DATA) + '</p>';
     }
     return (
-      '<div class="pd-est pd-est-setup" data-phase="setup" data-mode="bet">' +
+      '<div class="pd-est pd-est-setup" data-phase="setup" data-mode="' + mode + '">' +
         '<section class="pd-card pd-est-q">' +
           '<h2 class="pd-est-title">見積もり</h2>' +
-          modeSwitchHtml('bet') +
+          modeSwitchHtml(mode) +
           body +
         '</section>' +
       '</div>' +
-      barHtml(!!sit)
-    );
-  }
-
-  /** 開始画面（フォールド判断）：解いたデータがあるシチュエーションだけ。読み込めなければ理由を出して始められない */
-  function setupSolvedHtml(m) {
-    var sit = solvedSit();
-    var S = solvedApi();
-    var body;
-    if (sit) {
-      var lab = sitLabelShort(sit);
-      body =
-        '<div class="pd-est-group" data-group="defend"><p class="pd-est-sublabel">' + esc(GROUP_LABEL.defend) + '</p>' +
-          '<div class="pd-est-chips" role="group" aria-label="' + esc(GROUP_LABEL.defend) + '">' +
-            '<span class="pd-chip pd-est-chip on" aria-current="true">' + esc(lab) + '</span></div></div>' +
-        '<p class="pd-small pd-mute pd-est-how">' + esc(HOW_SOLVED) + '</p>' +
-        metaHtml(S, sit);
-    } else {
-      body = '<p class="pd-est-nodata" role="alert">' + esc(NO_DATA) + '</p>';
-    }
-    return (
-      '<div class="pd-est pd-est-setup" data-phase="setup" data-mode="rank">' +
-        '<section class="pd-card pd-est-q">' +
-          '<h2 class="pd-est-title">見積もり</h2>' +
-          modeSwitchHtml('rank') +
-          body +
-        '</section>' +
-      '</div>' +
-      barHtml(!!sit)
+      barHtml(!!sel)
     );
   }
 
@@ -171,8 +167,7 @@ PD.ui.est = (function () {
 
   function setupHtml(m) {
     var api = estApi();
-    if (m && m.mode === 'rank' && solvedApi()) return setupSolvedHtml(m);
-    if (m && m.mode === 'bet' && solvedApi()) return setupBetHtml(m);
+    if (m && (m.mode === 'rank' || m.mode === 'bet') && solvedApi()) return setupSolvedHtml(m, m.mode);
     var sits = api ? (typeof api.orderedSits === 'function' ? api.orderedSits() : api.SITUATIONS) : [];
     var sel = (m && m.sel) || (sits[0] && sits[0].id);
     // 登録簿に無い選択（鍵を消した後など）は先頭に寄せる。おまかせはそのまま
@@ -358,23 +353,29 @@ PD.ui.est = (function () {
     if (item.type === 'J') return '解：' + item.hero.hand + ' は、ほぼ毎回' + (item.answer === 'bet' ? 'ベットします。' : 'チェックします。');
     if (item.type === 'Q') {
       var q = S.ipTotals(item.sit, item.board) || { check: item.value, bet33: 0, bet75: 0 };
-      return '解：全体の ' + pctText(q.check) + '% をチェックします（33% ベット ' + pctText(q.bet33) + '%、75% ベット ' + pctText(q.bet75) + '%）。';
+      return '解：' + S.meta(item.sit).betSeat + ' は全体の ' + pctText(q.check) + '% をチェックします（33% ベット ' + pctText(q.bet33) + '%、75% ベット ' + pctText(q.bet75) + '%）。';
     }
     if (item.type === 'R') return '解：' + S.CAT_LABEL[item.cat] + 'の ' + pctText(item.value) + '% をベットします。';
     if (item.type === 'H') {
-      return '解：相手は ' + item.size + '% ベットに全体の ' + pctText(item.value) + '% をフォールドします。そのうち、いま ' + item.hero.hand + ' に勝っているのは ' + S.BAND_LABEL[item.answer] + ' です。';
+      return '解：' + S.meta(item.sit).defSeat + ' は ' + item.size + '% ベットに全体の ' + pctText(item.value) + '% をフォールドします。そのうち、いま ' + item.hero.hand + ' に勝っているのは ' + S.BAND_LABEL[item.answer] + ' です。';
     }
     if (item.type === 'D') return '解：' + item.hero.hand + ' は、ほぼ毎回' + (item.answer === 'fold' ? 'フォールドします。' : '続けます。');
     if (item.type === 'N') {
       var t = S.totals(item.sit, item.board, item.size) || { fold: item.value, call: 0, raise: 0 };
-      return '解：全体の ' + pctText(t.fold) + '% をフォールドします（コール ' + pctText(t.call) + '%、レイズ ' + pctText(t.raise) + '%）。';
+      return '解：' + S.meta(item.sit).defSeat + ' は全体の ' + pctText(t.fold) + '% をフォールドします（コール ' + pctText(t.call) + '%、レイズ ' + pctText(t.raise) + '%）。';
     }
     return '解：' + S.CAT_LABEL[item.cat] + 'の ' + pctText(item.value) + '% をフォールドします。';
   }
 
   function solvedSourceLine(item) {
     var S = solvedApi();
-    return '出どころ：ソルバーで解いた解（' + S.count(item.sit) + ' 枚のうちの1枚）。' + SOURCE_NOTE;
+    return '出どころ：ソルバーで解いた解（' + S.meta(item.sit).potName + '・' + S.count(item.sit) + ' 枚のうちの1枚）。' + SOURCE_NOTE;
+  }
+
+  /** その場面の前提（データの note）。無ければ空 */
+  function premiseHtml(item) {
+    var n = solvedApi().meta(item.sit).note;
+    return n ? '<p class="pd-small pd-mute pd-est-note pd-est-premise">' + esc(n) + '</p>' : '';
   }
 
   function optsHtml(item, res, revealed) {
@@ -457,6 +458,7 @@ PD.ui.est = (function () {
         ipTableHtml(item) +
         ipGridHtml(item) +
         '<p class="pd-small pd-mute pd-est-note">' + esc(solvedSourceLine(item)) + '</p>' +
+        premiseHtml(item) +
         flagBox(item);
     }
     if (isSolved(item)) {
@@ -465,6 +467,7 @@ PD.ui.est = (function () {
         solvedTableHtml(item) +
         solvedGridHtml(item) +
         '<p class="pd-small pd-mute pd-est-note">' + esc(solvedSourceLine(item)) + '</p>' +
+        premiseHtml(item) +
         flagBox(item);
     }
     var asked = item.cat === 'air' ? ['aHigh', 'kHigh', 'rest'] : [item.cat];
@@ -501,7 +504,8 @@ PD.ui.est = (function () {
         '<div class="pd-q-mid">' +
           (m.note ? '<p class="pd-q-relax pd-small">' + esc(m.note) + '</p>' : '') +
           '<section class="pd-card pd-est-q">' +
-            '<p class="pd-est-sit"><span class="pd-est-sit-chip">' + esc(sitLabel(isBet(item) ? item.ipSit : item.sit)) + '</span></p>' +
+            '<p class="pd-est-sit"><span class="pd-est-sit-chip">' + esc(sitLabel(isBet(item) ? item.ipSit : item.sit)) + '</span>' +
+              (solved ? '<span class="pd-est-pot pd-small pd-mute">' + esc(solvedApi().meta(item.sit).potName) + '</span>' : '') + '</p>' +
             '<div class="pd-est-boardrow">' + boardHtml(dispBoard) + '</div>' +
             (hasHero(item) ? '<p class="pd-est-herolabel pd-small pd-mute">自分のハンド</p>' +
               '<div class="pd-est-herorow">' + boardHtml(item.display ? item.display.hero : item.hero.cards) + '</div>' : '') +

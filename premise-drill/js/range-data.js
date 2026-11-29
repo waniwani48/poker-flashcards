@@ -97,6 +97,7 @@ PD.rangeData = {
   // source.kind='grid'：PD.rangeData[key].grid（169文字）を文字→重みで読む。id は記録のキーなので変えない。
   situations: [
     { id: 'bb_call_btn', label: 'BB が BTN のオープンにコール', short: 'BB コール vs BTN', role: 'defend', group: 'defend', source: { kind: 'cells', key: 'bb_vs_btn_25', weights: { call: 1, mix: 0.5 } }, check: { pct: 25.8, tol: 4.0 } },
+    { id: 'btn_call_3bet', label: 'BTN が BB の 3ベットにコール', short: 'BTN コール vs BB 3ベット', role: 'defend', group: 'defend', source: { kind: 'cells', key: 'btn_vs_bb3bet_13', weights: { call: 1, mix: 0.5 } }, check: { pct: 7.2, tol: 1.5 } },
     { id: 'bb_3bet_btn', label: 'BB が BTN に 3ベット', short: 'BB 3ベット vs BTN', role: 'attack', group: 'attack', source: { kind: 'cells', key: 'bb_vs_btn_25', weights: { '3bet': 1, mix: 0.5 } }, check: { pct: 13.9, tol: 4.0 } },
     { id: 'utg_open', label: 'UTG がオープン（BB がコール）', short: 'UTG オープン', role: 'attack', group: 'attack', source: { kind: 'grid', key: 'utg_open_20', weights: { R: 1, M: 0.5 } }, check: { pct: 17.6, tol: 4.0 } },
     { id: 'hj_open', label: 'HJ がオープン（BB がコール）', short: 'HJ オープン', role: 'attack', group: 'attack', source: { kind: 'grid', key: 'hj_open_20', weights: { R: 1, M: 0.5 } }, check: { pct: 21.6, tol: 4.0 } },

@@ -61,11 +61,11 @@ module.exports = {
       assert.ok(PD.ui.home.html(ctx).indexOf('data-act="est"') >= 0, 'ホームに入口');
       assert.ok(PD.ui.home.html(ctx).indexOf('ランダムなボードで内訳を当てる・1問5秒') >= 0);
 
-      // ---- 開始画面：7チップ＋おまかせ。前回の選択を覚える（解いたデータが無い端末では切り替えも出ない） ----
+      // ---- 開始画面：8チップ＋おまかせ。前回の選択を覚える（解いたデータが無い端末では切り替えも出ない） ----
       app.estOpen();
       assert.strictEqual(ctx.est.phase, 'setup');
       var hs = ui.html(ctx);
-      assert.strictEqual((hs.match(/data-act="sel"/g) || []).length, 8, '7つのシチュエーション＋おまかせ');
+      assert.strictEqual((hs.match(/data-act="sel"/g) || []).length, 9, '8つのシチュエーション＋おまかせ');
       assert.ok(hs.indexOf('受ける側') >= 0 && hs.indexOf('打つ側') >= 0, '2グループの見出し');
       assert.ok(hs.indexOf('受ける側') < hs.indexOf('打つ側') && hs.lastIndexOf('data-v="random"') > hs.indexOf('data-v="sb_open"'), 'おまかせは一番下');
       assert.ok(hs.indexOf('おまかせ') >= 0 && hs.indexOf('data-act="start"') >= 0);
@@ -185,8 +185,8 @@ module.exports = {
       assert.ok(css.indexOf('outline: none') < 0 && css.indexOf('outline: 0') < 0, 'フォーカス表示を消さない');
       var idx = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
       var sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-      assert.ok(idx.indexOf('css/ui-est.css?v=34') >= 0 && idx.indexOf('js/est.js?v=34') >= 0 && idx.indexOf('js/ui/est.js?v=34') >= 0);
-      assert.ok(sw.indexOf("'./css/ui-est.css'") >= 0 && sw.indexOf("'./js/est.js'") >= 0 && sw.indexOf("'./js/ui/est.js'") >= 0 && sw.indexOf("var V = '34'") >= 0);
+      assert.ok(idx.indexOf('css/ui-est.css?v=35') >= 0 && idx.indexOf('js/est.js?v=35') >= 0 && idx.indexOf('js/ui/est.js?v=35') >= 0);
+      assert.ok(sw.indexOf("'./css/ui-est.css'") >= 0 && sw.indexOf("'./js/est.js'") >= 0 && sw.indexOf("'./js/ui/est.js'") >= 0 && sw.indexOf("var V = '35'") >= 0);
       void home;
     } finally {
       globalThis.setTimeout = realSet;

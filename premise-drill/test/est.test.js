@@ -68,7 +68,7 @@ module.exports = {
     // ---- 登録簿：全シチュエーションで正のコンボ数・合計100、検算値 ----
     var REG = PD.rangeData.situations;
     assert.strictEqual(E.SITUATIONS, REG, '一覧は登録簿そのもの');
-    assert.strictEqual(REG.length, 7);
+    assert.strictEqual(REG.length, 8);
     REG.forEach(function (s) {
       assert.ok(E.weightedCombos(s.id) > 0, s.id + ' のコンボ数が正');
       var b0 = E.breakdown(s.id, 'Kh7d2c');
@@ -86,7 +86,7 @@ module.exports = {
       var tmpItems = E.buildSession('tmp_fold', 3, mulberry(3));
       assert.ok(tmpItems.length > 0 && tmpItems.every(function (x) { return x.sit === 'tmp_fold'; }), '問題生成に出る');
     } finally { REG.pop(); }
-    assert.strictEqual(E.SITUATIONS.length, 7);
+    assert.strictEqual(E.SITUATIONS.length, 8);
 
     // ---- 登録簿があとから増減しても動く（grid のシチュエーションを足す／外す） ----
     PD.rangeData.tx_grid = { v: 1, grid: new Array(170).join('M').slice(0, 100) + new Array(70).join('C'), updatedAt: '2026-11-01', source: 't' };
@@ -103,7 +103,7 @@ module.exports = {
       recX = E.recordAnswer(recX, xs[0], { ok: true }, 1000, '2026-11-29');
       assert.ok(E.recSits(recX).indexOf('tx_sit') >= 0, '記録のある場面に出る');
     } finally { REG.pop(); delete PD.rangeData.tx_grid; }
-    assert.strictEqual(E.SITUATIONS.length, 7, '外すと元に戻る');
+    assert.strictEqual(E.SITUATIONS.length, 8, '外すと元に戻る');
     assert.strictEqual(E.sitById('tx_sit'), null, '外すと選べない');
     // 外した後も、記録の id が残っていて落ちない（鍵を消した後・友達の端末）
     var ghost = { v: 1, sel: 'tx_sit', stats: { 'tx_sit|A|pairPlus|mid': { n: 5, ok: 2, unknown: 0, ms: 9000 }, 'tx_sit|B|draw|low': { n: 3, ok: 3, unknown: 0, ms: 3000 }, 'bb_call_btn|A|draw|mid': { n: 4, ok: 4, unknown: 0, ms: 4000 } }, daily: { date: '', n: 0 } };
@@ -119,7 +119,7 @@ module.exports = {
     });
     // 並べ方：受ける側が先、同じグループは UTG→HJ→CO→BTN→SB
     var ord = E.orderedSits().map(function (x) { return x.id; });
-    assert.deepStrictEqual(ord, ['bb_call_btn', 'bb_3bet_btn', 'utg_open', 'hj_open', 'co_open', 'btn_open', 'sb_open']);
+    assert.deepStrictEqual(ord, ['bb_call_btn', 'btn_call_3bet', 'bb_3bet_btn', 'utg_open', 'hj_open', 'co_open', 'btn_open', 'sb_open']);
     var defendFirst = REG.slice();
     REG.length = 0;
     ['sb_open', 'bb_3bet_co', 'bb_call_sb', 'utg_open', 'bb_call_utg', 'bb_call_btn'].forEach(function (id) {
