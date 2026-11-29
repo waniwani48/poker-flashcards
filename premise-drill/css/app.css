@@ -183,6 +183,15 @@ body[data-tabs="on"] .pd-toast {
   padding-bottom: calc(96px + env(safe-area-inset-bottom));
 }
 
+/* 下タブが出ている画面では、下部固定バーをタブの上に載せる（重なるとタブの下に隠れて押せない）。タブの高さは 57px */
+body[data-tabs="on"] .pd-bar {
+  bottom: calc(57px + env(safe-area-inset-bottom));
+}
+
+body[data-tabs="on"] #pd-root:has(.pd-bar) {
+  padding-bottom: calc(153px + env(safe-area-inset-bottom));
+}
+
 /* ---------- ユーティリティ ---------- */
 .pd-mute {
   color: var(--mute);
