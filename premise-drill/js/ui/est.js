@@ -20,7 +20,7 @@ PD.ui.est = (function () {
   var SUIT_SYM = { s: '♠', h: '♥', d: '♦', c: '♣' };
   var SUIT_NAME = { s: 'スペード', h: 'ハート', d: 'ダイヤ', c: 'クラブ' };
   var GROUP_LABEL = { defend: '受ける側', attack: '打つ側' };
-  var NOTE_B = '弱い順は目安。実際の境目はバックドアやキッカーで前後する';
+  var NOTE_B = '弱い順は目安です。実際の境目は、バックドアやキッカーで前後します。';
 
   function esc(s) {
     if (PD.util && typeof PD.util.esc === 'function') return PD.util.esc(s);
@@ -80,13 +80,13 @@ PD.ui.est = (function () {
       chip(rnd, 'おまかせ（毎問ランダム）') + '</div></div>');
     var cur = api && api.sitById(sel);
     var how = (cur && cur.role === 'attack')
-      ? 'ボードごとに、自レンジの内訳を1つ当てる（10問）。'
-      : (cur ? 'ボードごとの内訳当てと、必要なフォールド量の線当てを交互に出す（10問）。' : '毎問シチュエーションが変わる。降りる側は内訳当てと線当てを交互に、攻める側は内訳当てだけ（10問）。');
+      ? 'ボードごとに、自レンジの内訳を1つ当てます（10問）。'
+      : (cur ? 'ボードごとの内訳当てと、必要なフォールド量の線当てが、交互に出ます（10問）。' : '毎問、シチュエーションが変わります。降りる側は、内訳当てと線当てが交互に出ます。攻める側は、内訳当てだけです（10問）。');
     return (
       '<div class="pd-est pd-est-setup" data-phase="setup">' +
         '<section class="pd-card pd-est-q">' +
           '<h2 class="pd-est-title">見積もり</h2>' +
-          '<p class="pd-small pd-mute">ランダムなボードで、自分のレンジに何がどれだけ残るかを4択で当てる。1問5秒・タップで答える。</p>' +
+          '<p class="pd-small pd-mute">ランダムなボードで、自分のレンジに何がどれだけ残るかを、4択で当てます。1問5秒で、タップで答えます。</p>' +
           blocks.join('') +
           '<p class="pd-small pd-mute pd-est-how">' + esc(how) + '</p>' +
         '</section>' +
@@ -258,7 +258,7 @@ PD.ui.est = (function () {
 
   function html(ctx) {
     var m = ctx && ctx.est;
-    if (!estApi()) return '<section class="pd-card"><p class="pd-mute">見積もりが読み込まれていません。</p><p><button type="button" class="pd-btn pd-btn-ghost" data-go="home">ホームへ</button></p></section>';
+    if (!estApi()) return '<section class="pd-card"><p class="pd-mute">見積もりの機能が読み込まれていません。ページを開き直してください。</p><p><button type="button" class="pd-btn pd-btn-ghost" data-go="home">ホームに戻る</button></p></section>';
     if (!m || m.phase === 'setup') return setupHtml(m);
     if (m.phase === 'done') return doneHtml(m, ctx);
     var item = m.items && m.items[m.idx];

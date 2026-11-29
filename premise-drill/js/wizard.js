@@ -81,11 +81,11 @@ var PD = root.PD = root.PD || {};
     spot = spot || {};
     var p = preOf(spot.villainPos);
     if (!p) {
-      return { url: null, verified: false, note: "未対応ポジション（トライアルは BTN のみ）" };
+      return { url: null, verified: false, note: "このポジションには対応していません。今は BTN だけ使えます。" };
     }
     var board = normBoard(spot.board);
     if (!board) {
-      return { url: null, verified: false, note: "ボードが未指定" };
+      return { url: null, verified: false, note: "ボードが入っていません。ボードを入力してください。" };
     }
     var head = BASE + "&preflop_actions=" + p.pre;
 
@@ -93,7 +93,7 @@ var PD = root.PD = root.PD || {};
       var pot = isNum(spot.pot) ? spot.pot : potOf(spot.villainPos);
       var bet = betBB(pot, spot.size);
       if (!isNum(bet)) {
-        return { url: null, verified: false, note: "ベットサイズが未指定" };
+        return { url: null, verified: false, note: "ベットのサイズが入っていません。サイズを選んでください。" };
       }
       var table = WIZ_BET[spot.villainPos] || {};
       var known = Object.prototype.hasOwnProperty.call(table, String(spot.size)) ? table[String(spot.size)] : null;
@@ -102,8 +102,8 @@ var PD = root.PD = root.PD || {};
         url: head + "&flop_actions=" + p.flop + "-R" + betStr + "&history_spot=" + (p.hs + 1) + "&board=" + board,
         verified: !!known,
         note: known
-          ? "BB の応答ノードに直接着地（実機確認済）。Call／Raise／Fold の % をそのまま読む"
-          : "要実機確認：このサイズは Wizard の既定ノードに無いためカスタム解になる（bet 小数" + decimalsOf(opts) + "桁）"
+          ? "BB が応答する場面が直接開きます（実機で確認済み）。コール・レイズ・フォールドの % をそのまま読んでください。"
+          : "実機ではまだ確かめていません。このサイズは Wizard の標準の場面に無く、別計算の解になります（ベットの小数は" + decimalsOf(opts) + "桁）。"
       };
     }
 
@@ -111,7 +111,7 @@ var PD = root.PD = root.PD || {};
     return {
       url: head + "&flop_actions=" + p.flop + "&history_spot=" + p.hs + "&board=" + board,
       verified: true,
-      note: "着地後、上の履歴バーで BTN の Bet（33%/50%）を選ぶと BB 応答ノード"
+      note: "開いたら、上の履歴バーで BTN のベット（33%/50%）を選んでください。BB が応答する場面になります。"
     };
   }
 

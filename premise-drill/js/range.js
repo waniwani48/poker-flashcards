@@ -89,10 +89,10 @@ PD.range = (function (cardsDep) {
    * 'fold' は既定値なので cells から落とす。返す range は常に新しいオブジェクト。
    */
   function sanitize(obj, strict) {
-    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { ok: false, msg: '形式が不正です' };
-    if (obj.v !== 1) return { ok: false, msg: '版が一致しません' };
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { ok: false, msg: 'レンジ表の形式ではありません。書き出したデータをそのまま入れてください。' };
+    if (obj.v !== 1) return { ok: false, msg: 'バージョンが合いません。同じバージョンで書き出したデータを入れてください。' };
     var cells = obj.cells;
-    if (!cells || typeof cells !== 'object' || Array.isArray(cells)) return { ok: false, msg: 'cells が不正です' };
+    if (!cells || typeof cells !== 'object' || Array.isArray(cells)) return { ok: false, msg: 'レンジのデータ（cells）の形が違います。書き出したデータをそのまま入れてください。' };
     var out = {};
     var bad = [];
     for (var h in cells) {
@@ -101,7 +101,7 @@ PD.range = (function (cardsDep) {
       if (!hasOwn(HAND_INFO, h) || !isState(st)) { bad.push(h); continue; }
       if (st !== 'fold') out[h] = st;
     }
-    if (strict && bad.length) return { ok: false, msg: '不正なセルがあります：' + bad.slice(0, 5).join(', ') };
+    if (strict && bad.length) return { ok: false, msg: '内容が正しくないセルがあります：' + bad.slice(0, 5).join(', ') + '。書き出したデータをそのまま入れてください。' };
     return {
       ok: true,
       range: {
@@ -669,7 +669,7 @@ PD.range = (function (cardsDep) {
     { id: 'sc', label: 'スーテッドコネクター系' },
     { id: 'axs', label: 'A スーテッド（低キッカー）' },
     { id: 'lowS', label: '低スーテッド（相手のオープン下限）' },
-    { id: 'off', label: 'オフスートの境界手' },
+    { id: 'off', label: 'オフスートの境界のハンド' },
     { id: 'pair', label: '小ポケット' }
   ];
   function bluffGroupOf(hand) {
@@ -728,9 +728,9 @@ PD.range = (function (cardsDep) {
         return { expect: [bd.off.K, bd.off.Q, bd.off.J].filter(function (h) { return !!h; }), kind: 'hand' };
       case 'pf_pocket': return one(bd.pocket);
       case 'pf_3bet_value':
-        return { expect: bd.threeBetValue.slice(), kind: 'list', label: 'value で 3bet している手' };
+        return { expect: bd.threeBetValue.slice(), kind: 'list', label: 'バリューで3ベットしているハンド' };
       case 'pf_3bet_bluff':
-        return { expect: bd.threeBetBluff.slice(), kind: 'list', label: 'bluff で 3bet している手（形ごと）', groups: bd.threeBetGroups };
+        return { expect: bd.threeBetBluff.slice(), kind: 'list', label: 'ブラフで3ベットしているハンド（グループごと）', groups: bd.threeBetGroups };
       default: return null;
     }
   }

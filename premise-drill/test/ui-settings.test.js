@@ -110,7 +110,7 @@ function run(assert) {
   assert.strictEqual(attr(h, 'testlink-2', 'rel'), 'noopener');
 
   // ---- エクスポートの注意書き ----
-  assert.ok(h.indexOf('この JSON は公開リポに置かない') >= 0, '公開リポに置かない注意書き');
+  assert.ok(h.indexOf('この JSON は、公開リポジトリに置かないでください') >= 0, '公開リポジトリに置かない注意書き');
 
   // ---- モデル：MODELS の全 id が option、既定が selected ----
   judge.MODELS.forEach(function (m) {
@@ -147,7 +147,7 @@ function run(assert) {
   var h3 = settings.html(ctx);
   assert.strictEqual(chipPressed(h3, 'bfacing', 'ok'), 'true', 'ok チップが on');
   assert.strictEqual(chipPressed(h3, 'bfacing', 'unknown'), 'false');
-  assert.ok(h3.indexOf('BB 応答ノード（小数1桁）') >= 0, 'ok のステータス文');
+  assert.ok(h3.indexOf('BB が応答する場面（小数1桁）') >= 0, 'ok のステータス文');
   r = settings.apply(ctx, 'bfacing', 'ng');
   assert.strictEqual(store.loadState().settings.wizardBfacing, 'ng');
   assert.strictEqual(ctx.state.settings.wizardNode, 'cb', 'ng なら wizardNode は cb');

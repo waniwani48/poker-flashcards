@@ -21,7 +21,7 @@ PD.localjudge = (function () {
   var SIZE_FOLD_PARTIAL = 10;   // size_fold：±5 以内で 2、±10 以内で 1
   var EDGE_BAND = 5;            // ⑤の position：必要 fold% の ±5 を境界とする
   var DEFAULT_BASELINE = { 33: 30, 50: 40 };
-  var F5_NOTE = '予測（GTO 真値ではない）';
+  var F5_NOTE = '予測です（GTO の正解ではありません）';
   var RANKS = 'AKQJT98765432';
   var EPS = 1e-9;
 
@@ -172,13 +172,13 @@ PD.localjudge = (function () {
   // ---------------------------------------------------------------- ④ fold 組の検証
 
   function whyNotTrash(cat) {
-    if (cat === 'pairPlus') return 'ペア以上（trash ではない）';
-    if (cat === 'hi') return 'A／K ハイ（trash ではない）';
-    return 'このボードで trash ではない';
+    if (cat === 'pairPlus') return 'ペア以上です（トラッシュではありません）';
+    if (cat === 'hi') return 'A・K ハイです（トラッシュではありません）';
+    return 'このボードではトラッシュではありません';
   }
 
   function whyProtected(sub) {
-    return sub === 'strong' ? 'ドロー付き（FD／OESD／ガット）で守る側' : 'バックドア付き（BDFD／BDSD）で守る側';
+    return sub === 'strong' ? 'ドローが付いているので、守る側です（FD・OESD・ガット）' : 'バックドアが付いているので、守る側です（BDFD・BDSD）';
   }
 
   /**
@@ -205,14 +205,14 @@ PD.localjudge = (function () {
     list.forEach(function (raw) {
       var name = normHand(raw);
       if (name === null) {
-        bad(String(raw), 'ハンド名が不正（A4s／AKo／55 形式）');
+        bad(String(raw), 'ハンド名の書き方が違います（A4s・AKo・55 のように入れてください）');
         return;
       }
       var e = hasOwn(entry, name) ? entry[name] : null;
       if (!e || !(Number(e.w) > 0)) {
         bad(name, cellWeight(ctx.api, ctx.range, name) > 0
-          ? 'このボードでは全コンボがブロックされている'
-          : 'コールレンジに居ない');
+          ? 'このボードでは、全コンボがボードのカードと重なっています'
+          : 'コールレンジに居ません');
         return;
       }
       if (typeof e.score === 'number') scores.push(e.score);
@@ -327,17 +327,17 @@ PD.localjudge = (function () {
     var d = resolveDeps(deps);
     var api = d.range;
     if (!api || typeof api.isFilled !== 'function' || typeof api.stats !== 'function') {
-      return { available: false, reason: 'レンジ機能が読み込めない' };
+      return { available: false, reason: 'レンジの機能を読み込めませんでした。ページを開き直してください。' };
     }
-    if (!range || !api.isFilled(range)) return { available: false, reason: 'レンジ表が未入力' };
+    if (!range || !api.isFilled(range)) return { available: false, reason: 'レンジ表が入力されていません。設定でレンジ表を入れてください。' };
 
     var sp = spot || {};
     var size = Number(sp.size);
     var required = hasOwn(d.baseline, size) ? Number(d.baseline[size]) : NaN;
-    if (!isFinite(required)) return { available: false, reason: 'このサイズの暗記値が無い' };
+    if (!isFinite(required)) return { available: false, reason: 'このサイズの暗記値がありません。' };
 
     var stats = api.stats(range, sp.board, sp.hero);
-    if (!stats) return { available: false, reason: 'ボードが不正' };
+    if (!stats) return { available: false, reason: 'ボードの書き方が違います。' };
 
     var s = sheet || {};
     var ctx = { api: api, cards: d.cards, range: range, board: sp.board, stats: stats };

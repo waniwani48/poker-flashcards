@@ -21,7 +21,7 @@ if (typeof require === 'function') {
 PD.ui.memo = (function () {
   'use strict';
 
-  var DECK_LABEL = { pick: 'レンジ内訳（タップ）', alpha: '必要fold%（α）', anchor: 'レンジ内訳（まとめて・テスト）', pf: 'PF境界', eqgap: 'EQ差', board: 'ボード' };
+  var DECK_LABEL = { pick: 'レンジ内訳（タップ）', alpha: '必要フォールド%（α）', anchor: 'レンジ内訳（まとめて・テスト）', pf: 'プリフロップの境界', eqgap: 'EQ差', board: 'ボード' };
   var CLS_ORDER_FALLBACK = ['dry_high', 'bw_sd', 'mid', 'low', 'paired', 'mono', 'trips'];
   var CLS_LABEL_FALLBACK = {
     dry_high: 'ドライ・ハイ', bw_sd: 'ブロードウェイSD', mid: 'ミドル', low: 'ロー',
@@ -124,7 +124,7 @@ PD.ui.memo = (function () {
       '<div class="pd-memo-chips" role="group" aria-label="ボードの種類">' +
         clsOrder().map(function (k) { return chipHtml('cls', k, clsLabel(k), cls === k); }).join('') +
       '</div>' +
-      '<p class="pd-memo-sublabel">② 手札に1枚あればストレートドロー（4枚）が付くランク（複数可）</p>' +
+      '<p class="pd-memo-sublabel">② ハンドに1枚あれば、ストレートドロー（4枚）が付くランク（複数選べます）</p>' +
       '<div class="pd-memo-chips pd-memo-ranks" role="group" aria-label="ランク">' +
         RANKS.map(function (r) { return chipHtml('rank', r, r, picked.indexOf(r) >= 0); }).join('') +
         chipHtml('rank', NONE, NONE, ranksText === NONE) +
@@ -142,14 +142,14 @@ PD.ui.memo = (function () {
     if (kind === 'lines') {
       return (
         '<textarea class="pd-input pd-memo-input pd-memo-textarea" data-k="value" ' +
-          'placeholder="1行に1項目でタイプ" aria-label="回答（複数行）">' + esc(fieldVal(m, 'value')) + '</textarea>'
+          'placeholder="1行に1項目で入力" aria-label="回答（複数行）">' + esc(fieldVal(m, 'value')) + '</textarea>'
       );
     }
     if (kind === 'board') return boardInputHtml(m);
     // 'text'（pf）既定
     return (
       '<input class="pd-input pd-memo-input" type="text" data-k="value" ' +
-        'value="' + esc(fieldVal(m, 'value')) + '" placeholder="自由記述でタイプ" aria-label="回答">'
+        'value="' + esc(fieldVal(m, 'value')) + '" placeholder="自由に入力" aria-label="回答">'
     );
   }
 
@@ -180,7 +180,7 @@ PD.ui.memo = (function () {
       var expect = api.ALPHA_MEMO[Number(mm[1])];
       var pure = (typeof api.pureAlpha === 'function') ? api.pureAlpha(Number(mm[1])) : null;
       out += '<p class="pd-memo-expect-line">暗記値：<span class="pd-mono">' + esc(expect) + '%</span>' +
-        (pure !== null && pure !== undefined ? '<span class="pd-small pd-mute">（純α ' + esc(pure) + '%）</span>' : '') + '</p>';
+        (pure !== null && pure !== undefined ? '<span class="pd-small pd-mute">（計算上の α ' + esc(pure) + '%）</span>' : '') + '</p>';
     }
     return out;
   }
@@ -236,7 +236,7 @@ PD.ui.memo = (function () {
     } else {
       var ref = pfReference(cardId);
       if (ref) {
-        out += '<div class="pd-memo-expect"><p class="pd-small pd-mute">参考：レンジ表で ' + esc(ref.label || '3bet／混合にしている手') + '（判定は本人）</p>';
+        out += '<div class="pd-memo-expect"><p class="pd-small pd-mute">参考：レンジ表で ' + esc(ref.label || '3ベットか混合にしているハンド') + '（判定は自分で行います）</p>';
         if (Array.isArray(ref.groups) && ref.groups.length) {
           out += '<ul class="pd-memo-list pd-memo-groups">' + ref.groups.map(function (g) {
             return '<li><span class="pd-small pd-mute">' + esc(g.label) + '：</span><span class="pd-mono">' + esc(g.hands.join('・')) + '</span></li>';
@@ -550,7 +550,7 @@ PD.ui.memo = (function () {
       '</div>' +
       '<div class="pd-bar pd-memo-bar">' +
         '<button type="button" class="pd-btn pd-btn-ghost" data-go="home">ホーム</button>' +
-        '<button type="button" class="pd-btn pd-btn-primary" data-act="to-drill">ドリルへ</button>' +
+        '<button type="button" class="pd-btn pd-btn-primary" data-act="to-drill">じっくりへ</button>' +
       '</div>'
     );
   }

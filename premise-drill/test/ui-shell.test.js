@@ -116,7 +116,7 @@ module.exports = {
       var p3 = home.primaryInfo(plan({ est: { n: 10 } }));
       assert.deepStrictEqual([p3.label, p3.note, p3.act], ['じっくり1問', '前提票・約5分', 'today']);
       var p4 = home.primaryInfo(plan({ est: { n: 12 }, drill: { committedToday: 1 } }));
-      assert.deepStrictEqual([p4.label, p4.note, p4.act], ['もう10問（見積もり）', '今日の分は完了', 'est-quick']);
+      assert.deepStrictEqual([p4.label, p4.note, p4.act], ['もう10問（見積もり）', '今日の分は終わりました', 'est-quick']);
 
       // 実際の画面：1つの主ボタンと3行メニュー、外したものが無い
       var h = home.html(ctx);

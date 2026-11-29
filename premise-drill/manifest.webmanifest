@@ -1,7 +1,7 @@
 {
   "name": "前提票ドリル",
   "short_name": "前提票",
-  "description": "BB が BTN の CB に直面した場面を、前提票5欄を順に埋めてから判定する訓練。",
+  "description": "BB が BTN の Cベットに直面した場面を、前提票5欄を順に埋めてから判定する訓練です。",
   "lang": "ja",
   "start_url": "./index.html?source=pwa",
   "scope": "./",

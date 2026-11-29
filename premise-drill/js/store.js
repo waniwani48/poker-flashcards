@@ -236,7 +236,7 @@ PD.store = (function () {
   /** ctxInfo = { view, board, hero, card } 省略可。戻り {ok} */
   function addFeedback(text, ctxInfo) {
     var t = String(text === null || text === undefined ? '' : text).trim();
-    if (!t) return { ok: false, msg: 'コメントが空' };
+    if (!t) return { ok: false, msg: 'コメントが入っていません。内容を書いてから保存してください。' };
     var list = loadFeedback();
     var c = ctxInfo || {};
     list.push({
@@ -473,16 +473,16 @@ PD.store = (function () {
   function importJSON(text) {
     function fail(msg) { return { ok: false, added: 0, skipped: 0, msg: msg }; }
     var data = parseJSON(text);
-    if (data === undefined) return fail('JSON を読めませんでした');
+    if (data === undefined) return fail('JSON を読み込めませんでした。書き出したデータをそのまま貼り付けてください。');
     var inLog, inState = null;
     if (Array.isArray(data)) {
       inLog = data;
     } else if (isObj(data)) {
-      if (data.v !== undefined && data.v !== 1) return fail('未対応の形式です（v=' + String(data.v) + '）');
+      if (data.v !== undefined && data.v !== 1) return fail('このバージョンのデータは読み込めません（v=' + String(data.v) + '）。同じバージョンのアプリで書き出したデータを使ってください。');
       inLog = Array.isArray(data.log) ? data.log : [];
       inState = isObj(data.state) ? data.state : null;
     } else {
-      return fail('形式が違います');
+      return fail('データの形式が違います。書き出したデータをそのまま貼り付けてください。');
     }
 
     var cur = loadLog();
@@ -507,7 +507,7 @@ PD.store = (function () {
     state = rebuildState(state, cur);
 
     var r = saveLog(cur);
-    if (!r.ok) return { ok: false, added: 0, skipped: skipped, msg: '保存できませんでした。エクスポートして整理してください' };
+    if (!r.ok) return { ok: false, added: 0, skipped: skipped, msg: '保存できませんでした。エクスポートしてから、古い記録を整理してください。' };
     saveState(state);
     var memo = root.PD && root.PD.memo;
     if (memo && typeof memo.importState === 'function' && isObj(data) && isObj(data.memo)) {
@@ -528,8 +528,8 @@ PD.store = (function () {
     if (guide && typeof guide.importState === 'function' && isObj(data) && isObj(data.read)) {
       try { guide.importState(data.read); } catch (e) { /* 既読の取り込み失敗も本体は成功扱い */ }
     }
-    var msg = added + '件を追加、' + skipped + '件は重複のためスキップ';
-    if (r.trimmed) msg += '（上限超過で古い' + r.trimmed + '件を間引き）';
+    var msg = added + '件を追加しました。' + skipped + '件は重複のため入れませんでした。';
+    if (r.trimmed) msg += '（上限を超えたため、古い' + r.trimmed + '件を間引きました）';
     return { ok: true, added: added, skipped: skipped, msg: msg };
   }
 

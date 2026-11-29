@@ -131,7 +131,7 @@ function run(assert) {
   assert.ok(hRevealEq.indexOf('4bp') >= 0 && hRevealEq.indexOf('capped') >= 0, 'eqgap の暗記一覧（EQGAP_MEMO 由来）が出る');
 
   // alpha：暗記値と純αを併記
-  assert.ok(hRevealOk.indexOf('暗記値：') >= 0 && hRevealOk.indexOf('純α 25%') >= 0, 'alpha の reveal に暗記値と純α');
+  assert.ok(hRevealOk.indexOf('暗記値：') >= 0 && hRevealOk.indexOf('計算上の α 25%') >= 0, 'alpha の reveal に暗記値と計算上のα');
 
   // board：正解を表示し、自動判定（○／×）。下部バーは「次へ」のみ
   var hRevealBoard = memoUi.html(ctxWith({ idx: 3, phase: 'reveal', input: { cls: 'dry_high', ranks: '無し' } }));

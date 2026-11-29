@@ -21,9 +21,9 @@ PD.ui.drill = (function () {
   var RANKS = 'AKQJT98765432';
   var SUIT_SYM = { s: '♠', h: '♥', d: '♦', c: '♣' };
   var SUIT_NAME = { s: 'スペード', h: 'ハート', d: 'ダイヤ', c: 'クラブ' };
-  var TEMPO_LABEL = { slow: 'slow：時間無制限・ヒント可', normal: 'normal：ヒント無し', speed: 'speed：60秒' };
-  var POS_LABEL = { in: 'fold 組の中', edge: '境界', above: 'fold 組の上' };
-  var ACTION_LABEL = { call: 'call', fold: 'fold' };
+  var TEMPO_LABEL = { slow: 'ゆっくり：時間無制限・ヒント可', normal: 'ふつう：ヒント無し', speed: 'スピード：60秒' };
+  var POS_LABEL = { in: 'フォールドするハンドの中', edge: '境界', above: 'フォールドするハンドの上' };
+  var ACTION_LABEL = { call: 'コール', fold: 'フォールド' };
   var ENOUGH_LABEL = { yes: '足りる', no: '足りない' };
   var HERO_CHECKS = [
     { k: 'bdfd', label: 'BDFD' },
@@ -185,7 +185,7 @@ PD.ui.drill = (function () {
     var api = S();
     if (!api || typeof api.canCommit !== 'function') return { ok: false, text: '' };
     var cc = api.canCommit(fields, sheet, spot);
-    return { ok: cc.ok, text: cc.ok ? 'すべて充足。コミットできます' : '未充足：' + cc.missing.join('／') };
+    return { ok: cc.ok, text: cc.ok ? 'すべて入力できました。確定できます。' : '入力が足りない欄：' + cc.missing.join('、') };
   }
 
   /**
@@ -203,13 +203,13 @@ PD.ui.drill = (function () {
     }
     if (key === 'add') {
       if (validHand(b)) { out.add = b; out.buf = ''; }
-      else out.err = b ? '「' + b + '」は不完全。A4s／AKo／55 の形式で' : 'ランクを押してから追加';
+      else out.err = b ? '「' + b + '」だけでは足りません。A4s・AKo・55 のように入れてください。' : 'ランクを押してから、追加を押してください。';
       return out;
     }
     if (key === 's' || key === 'o') {
       if (b.length === 2 && b[0] !== b[1]) { out.add = b + key; out.buf = ''; }
-      else if (b.length === 2) { out.err = '同ランクは s／o 無し'; }
-      else out.err = 'ランクを2つ先に';
+      else if (b.length === 2) { out.err = 'ペア（同じランク）には、s や o を付けません。'; }
+      else out.err = '先にランクを2つ押してください。';
       return out;
     }
     if (RANKS.indexOf(key) >= 0 && key.length === 1) {
@@ -217,10 +217,10 @@ PD.ui.drill = (function () {
       else if (b.length === 1) {
         if (b === key) { out.add = b + key; out.buf = ''; }
         else out.buf = b + key;
-      } else out.err = '先に s／o を選ぶ';
+      } else out.err = '先に s か o を選んでください。';
       return out;
     }
-    out.err = '不明なキー';
+    out.err = 'このキーは使えません。';
     return out;
   }
 
@@ -250,7 +250,7 @@ PD.ui.drill = (function () {
     var m = /R([0-9.]+)/.exec(String(spot.pre || ''));
     var open = m ? m[1] + 'bb' : '';
     var size = isNum(spot.size) ? spot.size + '%' : '';
-    return pos + ' オープン' + (open ? ' ' + open : '') + ' → BB コール → フロップ：BB チェック → ' + pos + ' CB' + (size ? ' ' + size : '');
+    return pos + ' が' + (open ? ' ' + open + ' で' : '') + 'オープンし、BB がコール。フロップは BB がチェックし、' + pos + ' が Cベット' + (size ? ' ' + size : '') + '。';
   }
 
   /** クラスラベル・族名・スート構成・Hero プール名は出さない（f3 の答えが先に見えるのを防ぐ） */
@@ -269,7 +269,7 @@ PD.ui.drill = (function () {
           cardsHtml(spot.board) +
         '</div>' +
         '<div class="pd-drill-boardrow">' +
-          '<span class="pd-drill-rowlabel pd-small pd-mute">Hero（BB）</span>' +
+          '<span class="pd-drill-rowlabel pd-small pd-mute">自分のハンド（BB）</span>' +
           cardsHtml(spot.hero) +
         '</div>' +
         '<p class="pd-drill-pot pd-mono">ポット ' + esc(pot) + '<span class="pd-drill-eyebrow-sep">／</span>ベット ' + esc(bet) + esc(size) + '</p>' +
@@ -398,7 +398,7 @@ PD.ui.drill = (function () {
     if (field.compact) {
       var api = S();
       var chips = (api && api.SPEED_OPTIONS && api.SPEED_OPTIONS.foldChips) || [20, 25, 30, 35, 40, 45, 50];
-      return chipGroup('f1', 'foldPct', v.foldPct, chips.map(function (n) { return { v: n, label: n + '%' }; }), { label: '必要 fold%' });
+      return chipGroup('f1', 'foldPct', v.foldPct, chips.map(function (n) { return { v: n, label: n + '%' }; }), { label: '必要フォールド%' });
     }
     return numInput('f1', 'foldPct', v.foldPct, { label: 'このベット額に対して、自レンジの何%まで降りてよいか（暗記値）', unit: '%' });
   }
@@ -417,8 +417,8 @@ PD.ui.drill = (function () {
     };
     return (
       '<div class="pd-drill-num3">' +
-        cell('trash', 'trash（Qハイ以下）') +
-        cell('hi', 'ハイカード（A・Kハイ、未ヒット）') +
+        cell('trash', 'トラッシュ（Qハイ以下）') +
+        cell('hi', 'ハイカード（A・Kハイ。ボードに当たっていない）') +
         cell('pairPlus', 'ペア以上') +
       '</div>' +
       '<p class="pd-drill-total pd-mono pd-small"></p>' +
@@ -430,11 +430,11 @@ PD.ui.drill = (function () {
     var v = sheet.f3 || {};
     var noDraw = v.noDraw === true;
     return (
-      '<p class="pd-drill-numlabel pd-small">(a) 手札に1枚あれば、ボード3枚と合わせて4枚のストレートドロー（OESD／ガット）になるランク（複数可。完成カードではない）</p>' +
+      '<p class="pd-drill-numlabel pd-small">(a) ハンドに1枚あれば、ボード3枚と合わせて4枚のストレートドロー（OESD・ガット）になるランク（複数選べます。完成するカードではありません）</p>' +
       rankChips(v.drawRanks, noDraw) +
       checkInput('f3', 'noDraw', noDraw, '1枚でのストレートドローは無い') +
-      numInput('f3', 'shiftPct', v.shiftPct, { label: '(b) 守る側に移る量（FD・バックドア含む。レンジ全体に対する%。何も無ければ 0）', unit: '%' }) +
-      listBlock('f3.examples', v.examples, { label: field.compact ? '(c) 移る手の例（任意）' : '(c) 移る手の例（最低2つ。移る量 0 なら省略可）' })
+      numInput('f3', 'shiftPct', v.shiftPct, { label: '(b) 守る側に移る量（フラッシュドロー・バックドアを含む。レンジ全体に対する %。何も無ければ 0）', unit: '%' }) +
+      listBlock('f3.examples', v.examples, { label: field.compact ? '(c) 移るハンドの例（任意）' : '(c) 移るハンドの例（最低2つ。移る量が 0 なら省略できます）' })
     );
   }
 
@@ -442,16 +442,16 @@ PD.ui.drill = (function () {
     var v = sheet.f4 || {};
     var f1 = sheet.f1 || {};
     var ref = isNum(f1.foldPct) ? '（①：' + f1.foldPct + '%）' : '';
-    var html = numInput('f4', 'pureAirPct', v.pureAirPct, { label: '(1) 純air%＝②trash − ③移る量。「ドローも何も無い手」がレンジの何%か（±5 で検算）', unit: '%' });
+    var html = numInput('f4', 'pureAirPct', v.pureAirPct, { label: '(1) エアー%（ペアもドローも無いハンド）。②のトラッシュ − ③の移る量で、レンジの何%かを入れます（±5 の範囲で確かめます）', unit: '%' });
     if (field.compact) {
       var api = S();
       var max = (api && api.SPEED_OPTIONS && api.SPEED_OPTIONS.maxFoldList) || 3;
-      html += listBlock('f4.foldList', v.foldList, { label: '(2) fold 組を弱い順に（最大' + max + 'つ）', reorder: true, max: max });
+      html += listBlock('f4.foldList', v.foldList, { label: '(2) フォールドするハンドを弱い順に（最大' + max + 'つ）', reorder: true, max: max });
       return html;
     }
-    html += chipGroup('f4', 'enough', v.enough, [{ v: 'yes', label: '足りる' }, { v: 'no', label: '足りない' }], { label: '(2) 純air を全部降ろすだけで、①の必要 fold%' + ref + ' に足りる？' });
-    html += listBlock('f4.foldList', v.foldList, { label: '(3) 実際に降ろす手（＝fold 組）を弱い順に名指し（最低3つ。◀▶で並べ替え）', reorder: true });
-    html += listBlock('f4.nextLayer', v.nextLayer, { label: '(4) 足りない分：次に弱い層から降ろす手を名指し（最低1つ）', hidden: v.enough !== 'no' });
+    html += chipGroup('f4', 'enough', v.enough, [{ v: 'yes', label: '足りる' }, { v: 'no', label: '足りない' }], { label: '(2) エアーを全部降ろすだけで、①の必要フォールド%' + ref + ' に足りますか？' });
+    html += listBlock('f4.foldList', v.foldList, { label: '(3) 実際に降ろすハンド（＝フォールドするハンド）を、弱い順にハンド名で挙げる（最低3つ。◀▶で並べ替え）', reorder: true });
+    html += listBlock('f4.nextLayer', v.nextLayer, { label: '(4) 足りない分：次に弱い層から降ろすハンドを、ハンド名で挙げる（最低1つ）', hidden: v.enough !== 'no' });
     return html;
   }
 
@@ -459,14 +459,14 @@ PD.ui.drill = (function () {
     var v = sheet.f5 || {};
     var html = '';
     if (!field.compact) {
-      html += '<p class="pd-drill-numlabel pd-small">手札2枚に付いているもの（当てはまる物にチェック）</p><div class="pd-drill-checks">';
+      html += '<p class="pd-drill-numlabel pd-small">ハンドの2枚に付いているもの（当てはまるものにチェック）</p><div class="pd-drill-checks">';
       HERO_CHECKS.forEach(function (c) { html += checkInput('f5', c.k, v[c.k] === true, c.label); });
       html += '</div>';
-      html += textInput('f5', 'kickerNote', v.kickerNote, { label: 'キッカーメモ', placeholder: 'キッカーについて一言' });
+      html += textInput('f5', 'kickerNote', v.kickerNote, { label: 'キッカーのメモ', placeholder: 'キッカーについて一言' });
     }
     html += chipGroup('f5', 'position', v.position, [
       { v: 'in', label: POS_LABEL.in }, { v: 'edge', label: POS_LABEL.edge }, { v: 'above', label: POS_LABEL.above }
-    ], { label: '自分のハンドは、④の fold 組に対してどこに居る？' });
+    ], { label: '自分のハンドは、④のフォールドするハンドに対して、どこにありますか？' });
     html += chipGroup('f5', 'action', v.action, [
       { v: 'call', label: ACTION_LABEL.call }, { v: 'fold', label: ACTION_LABEL.fold }
     ], { label: '判定' });
@@ -487,7 +487,7 @@ PD.ui.drill = (function () {
     switch (field.id) {
       case 'pf_removed':
         ex = bagOf(sheet, 'pf_removed', true);
-        return listBlock('extra.pf_removed', ex, { label: '抜けた手（最低2つ）' });
+        return listBlock('extra.pf_removed', ex, { label: '抜けたハンド（最低2つ）' });
       case 'baseline_src':
         ex = bagOf(sheet, 'baseline_src', true);
         return (
@@ -498,13 +498,13 @@ PD.ui.drill = (function () {
               BASELINE_SRC.map(function (s) { return '<option value="' + esc(s) + '"' + (ex.src === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') +
             '</select>' +
           '</label>' +
-          numInput('baseline_src', 'value', ex.value, { label: '暗記値（このサイズの必要 fold%）', unit: '%' })
+          numInput('baseline_src', 'value', ex.value, { label: '暗記値（このサイズの必要フォールド%）', unit: '%' })
         );
       case 'rule_cond':
         ex = bagOf(sheet, 'rule_cond', true);
         return (
-          textInput('rule_cond', 'rule', ex.rule, { label: '引用した則（条件→則）を1行', placeholder: '条件 → 則' }) +
-          chipGroup('rule_cond', 'cond', ex.cond, [{ v: 'Y', label: '条件成立 Y' }, { v: 'N', label: '条件不成立 N' }], { label: 'このスポットで条件は成立している？' })
+          textInput('rule_cond', 'rule', ex.rule, { label: '引用した決まり（条件→決まり）を1行で', placeholder: '条件 → 決まり' }) +
+          chipGroup('rule_cond', 'cond', ex.cond, [{ v: 'Y', label: '成り立つ Y' }, { v: 'N', label: '成り立たない N' }], { label: 'このスポットで、条件は成り立っていますか？' })
         );
       case 'rank_table':
         return '<div class="pd-drill-table">' + tableRowsHtml(tableRows(sheet)) + '</div>' +
@@ -512,21 +512,21 @@ PD.ui.drill = (function () {
       case 'anti_mid':
         ex = bagOf(sheet, 'anti_mid', true);
         return (
-          chipGroup('anti_mid', 'yn', ex.yn, [{ v: 'Y', label: '先に書いた Y' }, { v: 'N', label: '書いていない N' }], { label: '極端側（pure fold／pure call）を先に書いたか' }) +
+          chipGroup('anti_mid', 'yn', ex.yn, [{ v: 'Y', label: '先に書いた Y' }, { v: 'N', label: '書いていない N' }], { label: '極端な側（ピュアフォールドかピュアコール）を先に書きましたか？' }) +
           textInput('anti_mid', 'reason', ex.reason, { label: '理由', placeholder: '一言で' })
         );
       default:
-        return '<p class="pd-small pd-mute">この追加欄の入力形式は未定義です（' + esc(field.id) + '）</p>';
+        return '<p class="pd-small pd-mute">この追加欄は、まだ入力できません（' + esc(field.id) + '）。</p>';
     }
   }
 
   function tableRowsHtml(rows) {
-    var html = '<div class="pd-drill-trow pd-drill-thead pd-small pd-mute"><span>手</span><span>勝てる相手の手 or アウツ</span><span>BD</span><span></span></div>';
+    var html = '<div class="pd-drill-trow pd-drill-thead pd-small pd-mute"><span>ハンド</span><span>勝てる相手のハンドかアウツ</span><span>BD</span><span></span></div>';
     rows.forEach(function (r, i) {
       r = r || {};
       html += '<div class="pd-drill-trow">' +
-        '<input class="pd-input pd-mono" type="text" autocomplete="off" data-f="rank_table" data-k="hand" data-i="' + i + '" value="' + esc(r.hand || '') + '" placeholder="A4s" aria-label="' + (i + 1) + '行目の手">' +
-        '<input class="pd-input" type="text" autocomplete="off" data-f="rank_table" data-k="beats" data-i="' + i + '" value="' + esc(r.beats || '') + '" placeholder="勝てる手／アウツ" aria-label="' + (i + 1) + '行目の勝てる相手">' +
+        '<input class="pd-input pd-mono" type="text" autocomplete="off" data-f="rank_table" data-k="hand" data-i="' + i + '" value="' + esc(r.hand || '') + '" placeholder="A4s" aria-label="' + (i + 1) + '行目のハンド">' +
+        '<input class="pd-input" type="text" autocomplete="off" data-f="rank_table" data-k="beats" data-i="' + i + '" value="' + esc(r.beats || '') + '" placeholder="勝てるハンド／アウツ" aria-label="' + (i + 1) + '行目の勝てる相手">' +
         '<input class="pd-input" type="text" autocomplete="off" data-f="rank_table" data-k="bd" data-i="' + i + '" value="' + esc(r.bd || '') + '" placeholder="BD／無し" aria-label="' + (i + 1) + '行目の BD">' +
         '<button type="button" class="pd-drill-itembtn" data-act="rmrow" data-i="' + i + '" aria-label="' + (i + 1) + '行目を削除"' + (rows.length <= MIN_TABLE_ROWS ? ' disabled' : '') + '>×</button>' +
       '</div>';
@@ -564,7 +564,7 @@ PD.ui.drill = (function () {
 
   function fieldHtml(field, idx, state, sheet, ctx) {
     var res = filledOf(field, sheet, ctx && ctx.spot);
-    var status = state === 'locked' ? LOCKED_MSG : (res.ok ? '充足' : res.msg);
+    var status = state === 'locked' ? LOCKED_MSG : (res.ok ? '入力済み' : res.msg);
     var sum = state === 'passed' ? summaryOf(field, sheet) : '';
     return (
       '<section class="pd-field pd-drill-field" data-fid="' + esc(field.id) + '" data-idx="' + idx + '" data-state="' + state + '" data-filled="' + (res.ok ? '1' : '0') + '"' + (field.extra ? ' data-extra="1"' : '') + '>' +
@@ -594,7 +594,7 @@ PD.ui.drill = (function () {
           '<span class="pd-drill-dots" aria-label="進捗">' + dots + '</span>' +
           '<span class="pd-drill-conf pd-small"><span class="pd-mute">確信度</span> <span class="pd-drill-confval pd-mono">' + esc(conf) + '</span></span>' +
           (ctx.tempo === 'speed' ? '<span class="pd-drill-timer pd-mono" data-timer aria-label="残り時間">—</span>' : '') +
-          '<button type="button" class="pd-btn pd-btn-primary pd-drill-commit" data-act="commit"' + (mt.ok ? '' : ' disabled aria-disabled="true"') + '>コミット</button>' +
+          '<button type="button" class="pd-btn pd-btn-primary pd-drill-commit" data-act="commit"' + (mt.ok ? '' : ' disabled aria-disabled="true"') + '>確定する</button>' +
         '</div>' +
         '<p class="pd-drill-missing pd-small" data-ok="' + (mt.ok ? '1' : '0') + '">' + esc(mt.text) + '</p>' +
       '</div>'
@@ -606,7 +606,7 @@ PD.ui.drill = (function () {
       '<section class="pd-card pd-drill-none">' +
         '<h2>出題がありません</h2>' +
         '<p class="pd-mute">ホームから今日の出題を始めてください。</p>' +
-        '<p><button type="button" class="pd-btn pd-btn-ghost" data-go="home">ホームへ</button></p>' +
+        '<p><button type="button" class="pd-btn pd-btn-ghost" data-go="home">ホームに戻る</button></p>' +
       '</section>'
     );
   }
@@ -615,7 +615,7 @@ PD.ui.drill = (function () {
   function html(ctx) {
     ctx = ctx || {};
     if (!ctx.spot) return emptyHtml();
-    if (!S()) return '<section class="pd-card"><h2>読込エラー</h2><p class="pd-mute">PD.sheet が読み込まれていません。</p></section>';
+    if (!S()) return '<section class="pd-card"><h2>読み込めませんでした</h2><p class="pd-mute">前提票の機能が読み込まれていません。ページを開き直してください。</p></section>';
     var sheet = ensureSheet(ctx);
     var fields = ensureFields(ctx);
     var states = statesOf(fields, sheet, ctx.spot);
@@ -658,7 +658,7 @@ PD.ui.drill = (function () {
 
     var res = filledOf(field, sheet, ctx.spot);
     el.setAttribute('data-filled', res.ok ? '1' : '0');
-    setText(el, '.pd-drill-status', state === 'locked' ? LOCKED_MSG : (res.ok ? '充足' : res.msg));
+    setText(el, '.pd-drill-status', state === 'locked' ? LOCKED_MSG : (res.ok ? '入力済み' : res.msg));
     setText(el, '.pd-drill-sum', state === 'passed' ? summaryOf(field, sheet) : '');
 
     // 充足時刻（_ts）：充足なら記録（変更した欄は再完了時刻で上書き）、未充足なら消す
@@ -784,8 +784,8 @@ PD.ui.drill = (function () {
     var changed = false;
     if (res.add) {
       var max = Number(wrapList.getAttribute('data-max')) || 0;
-      if (list.indexOf(res.add) >= 0) msg = res.add + ' は既にあります';
-      else if (max && list.length >= max) msg = '最大 ' + max + ' つまで';
+      if (list.indexOf(res.add) >= 0) msg = res.add + ' は既に入っています。';
+      else if (max && list.length >= max) msg = '最大 ' + max + ' つまでです。';
       else { list.push(res.add); changed = true; }
     }
     if (res.removeLast && list.length) { list.pop(); changed = true; }
@@ -901,7 +901,7 @@ PD.ui.drill = (function () {
     var api = S();
     var cc = api.canCommit(ctx.fields, ctx.sheet, ctx.spot);
     if (!cc.ok) {
-      if (typeof ctx.toast === 'function') ctx.toast('未充足：' + cc.missing.join('／'));
+      if (typeof ctx.toast === 'function') ctx.toast('入力が足りない欄：' + cc.missing.join('、'));
       return;
     }
     var ts = ctx.sheet._ts = ctx.sheet._ts || {};

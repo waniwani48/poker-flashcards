@@ -49,7 +49,7 @@ PD.ui.home = (function () {
     }
     if (!estDone(plan)) return { kind: 'est', act: 'est-quick', label: '見積もり 10問', note: '約1分' };
     if (!drillDone(plan)) return { kind: 'drill', act: 'today', label: 'じっくり1問', note: '前提票・約5分' };
-    return { kind: 'more', act: 'est-quick', label: 'もう10問（見積もり）', note: '今日の分は完了' };
+    return { kind: 'more', act: 'est-quick', label: 'もう10問（見積もり）', note: '今日の分は終わりました' };
   }
 
   function miniHtml(ctx) {
@@ -132,7 +132,7 @@ PD.ui.home = (function () {
     var mini = miniHtml(ctx);
     var body = mini
       ? mini
-      : '<p class="pd-home-empty">まだ記録がありません。<br>最初の1問をコミットすると、ここに弱点マップの行が生まれます。</p>';
+      : '<p class="pd-home-empty">まだ記録がありません。<br>最初の1問を確定すると、ここに弱点マップの行が出ます。</p>';
     return (
       '<a class="pd-card pd-home-grid" href="#map" data-go="map" aria-label="弱点マップを開く">' +
         '<span class="pd-home-grid-head">' +
@@ -150,13 +150,13 @@ PD.ui.home = (function () {
     var inProgress = !sealed && !!ctx.spot && ctx.mode && ctx.mode !== 'speed';
     if (!sealed && !inProgress) return '';
     var view = sealed ? 'truth' : 'drill';
-    var title = sealed ? '未保存の封印票があります' : '入力途中の票があります';
-    var sub = sealed ? '真値と採点を入れて保存するまで、この票は保持されています。' : '続きから埋められます。新しい出題を始めると破棄されます。';
+    var title = sealed ? '確定済みで未保存の前提票があります' : '入力途中の前提票があります';
+    var sub = sealed ? '正解と採点を入れて保存するまで、この前提票は残ります。' : '続きから埋められます。新しい出題を始めると、この前提票は消えます。';
     return (
       '<section class="pd-card pd-home-resume" data-resume="' + view + '">' +
         '<p class="pd-home-resume-title">' + title + '</p>' +
         '<p class="pd-small pd-mute">' + sub + '</p>' +
-        '<button type="button" class="pd-btn pd-btn-primary" data-go="' + view + '">' + (sealed ? '票に戻る' : '続きを埋める') + '</button>' +
+        '<button type="button" class="pd-btn pd-btn-primary" data-go="' + view + '">' + (sealed ? '前提票に戻る' : '続きを埋める') + '</button>' +
       '</section>'
     );
   }
@@ -170,8 +170,8 @@ PD.ui.home = (function () {
     if (filled) return '';
     return (
       '<section class="pd-card pd-home-nudge">' +
-        '<p class="pd-home-resume-title">まず BB の守りレンジ表を埋める</p>' +
-        '<p class="pd-small pd-mute">13×13 をタップで埋めると、答え合わせが Wizard を開かずにアプリ内で終わる。暗記 PF の正解にもなる。</p>' +
+        '<p class="pd-home-resume-title">まず BB の守りレンジ表を埋めましょう</p>' +
+        '<p class="pd-small pd-mute">13×13 のマスをタップして埋めると、答え合わせが Wizard を開かずにアプリ内で終わります。暗記のプリフロップの問題の正解にもなります。</p>' +
         '<button type="button" class="pd-btn pd-btn-primary" data-go="settings">設定で埋める</button>' +
       '</section>'
     );
@@ -195,9 +195,9 @@ PD.ui.home = (function () {
 
   /** じっくり（日替わりの1問目から）。未保存の封印票／入力途中の票を無警告で破棄しない */
   function startToday(ctx) {
-    var pending = (ctx.entry && ctx.entry.spot) ? '未保存の封印票' : ((ctx.spot && ctx.mode && ctx.mode !== 'speed') ? '入力途中の票' : null);
+    var pending = (ctx.entry && ctx.entry.spot) ? '確定済みで未保存の前提票' : ((ctx.spot && ctx.mode && ctx.mode !== 'speed') ? '入力途中の前提票' : null);
     if (pending && typeof window !== 'undefined' && typeof window.confirm === 'function') {
-      if (!window.confirm(pending + 'を破棄して新しい出題を始めますか？')) return;
+      if (!window.confirm(pending + 'を破棄して、新しい出題を始めますか？')) return;
     }
     if (typeof ctx.next === 'function') ctx.next();
   }

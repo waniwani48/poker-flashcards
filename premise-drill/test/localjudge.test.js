@@ -175,15 +175,15 @@ module.exports = {
     // ---------------------------------------------------------------- available false
     var unfilled = J(sheet1(), spot1(), null, { filled: false, cells: {} });
     assert.deepStrictEqual({ available: unfilled.available, reason: unfilled.reason },
-      { available: false, reason: 'レンジ表が未入力' });
+      { available: false, reason: 'レンジ表が入力されていません。設定でレンジ表を入れてください。' });
     assert.strictEqual(unfilled._mock.statsCalls, 0, '未入力なら stats は呼ばない');
     var nullRange = lj.judge(sheet1(), spot1(), null, { cards: cards, range: mockRange(), baseline: { 33: 30 } });
     assert.strictEqual(nullRange.available, false, 'range が null でも available:false');
-    assert.strictEqual(nullRange.reason, 'レンジ表が未入力');
+    assert.strictEqual(nullRange.reason, 'レンジ表が入力されていません。設定でレンジ表を入れてください。');
 
     var badBoard = J(sheet1(), spot1({ board: 'Zz9' }));
     assert.strictEqual(badBoard.available, false, 'board が不正（stats が null）なら available:false');
-    assert.strictEqual(badBoard.reason, 'ボードが不正');
+    assert.strictEqual(badBoard.reason, 'ボードの書き方が違います。');
     var badSize = J(sheet1(), spot1({ size: 75 }));
     assert.strictEqual(badSize.available, false, '暗記値の無いサイズは判定しない');
 
@@ -371,15 +371,15 @@ module.exports = {
     assert.deepStrictEqual(inv.map(function (x) { return x.hand; }),
       ['AQs', 'T9s', '98s', 'AA', 'Q7o', 'AKo', 'Q9s', 'XYo', 'AK'], 'J2o（純air）だけが valid、並びは入力順');
     function why(h) { return inv.filter(function (x) { return x.hand === h; })[0].why; }
-    assert.ok(/trash ではない/.test(why('AQs')), 'ハイカード：trash でない');
+    assert.ok(/トラッシュではありません/.test(why('AQs')), 'ハイカード：trash でない');
     assert.ok(/バックドア/.test(why('T9s')), 'バックドア付き');
-    assert.ok(/ドロー付き/.test(why('98s')), 'ドロー付き');
+    assert.ok(/ドローが付いている/.test(why('98s')), 'ドロー付き');
     assert.ok(/ペア以上/.test(why('AA')), 'ペア以上');
-    assert.ok(/コールレンジに居ない/.test(why('Q7o')), 'セル無しはレンジ外');
-    assert.ok(/コールレンジに居ない/.test(why('AKo')), '3bet セルはコールレンジに居ない');
-    assert.ok(/ブロック/.test(why('Q9s')), 'セルは call だが weakestFirst に無い手はブロック');
-    assert.ok(/不正/.test(why('XYo')), '名前が不正');
-    assert.ok(/不正/.test(why('AK')), '接尾辞なしの異ランクは名前が不正');
+    assert.ok(/コールレンジに居ません/.test(why('Q7o')), 'セル無しはレンジ外');
+    assert.ok(/コールレンジに居ません/.test(why('AKo')), '3bet セルはコールレンジに居ない');
+    assert.ok(/ボードのカードと重なって/.test(why('Q9s')), 'セルは call だが weakestFirst に無い手はブロック');
+    assert.ok(/書き方が違います/.test(why('XYo')), '名前が不正');
+    assert.ok(/書き方が違います/.test(why('AK')), '接尾辞なしの異ランクは名前が不正');
     assert.strictEqual(kinds.f4.ok, false, 'invalid があれば f4 は NG');
     inv.forEach(function (x) { assert.ok(typeof x.why === 'string' && x.why.length > 0); });
     assert.strictEqual(kinds._mock.statsCalls, 1, 'fold 手が10個あっても stats は1回');
@@ -412,7 +412,7 @@ module.exports = {
     assert.deepStrictEqual(fb.f4.invalid.map(function (x) { return x.hand; }), ['T9s', '98s'],
       'sub が無くてもコンボの handFeatures から pureAir／backdoor／strong を判別');
     assert.ok(/バックドア/.test(fb.f4.invalid[0].why));
-    assert.ok(/ドロー付き/.test(fb.f4.invalid[1].why));
+    assert.ok(/ドローが付いている/.test(fb.f4.invalid[1].why));
     assert.strictEqual(fb._mock.statsCalls, 1);
     assert.strictEqual(fb._mock.comboCalls, 1, 'コンボ展開は1回だけ');
     var noFb = J(sheet1({ f4: { foldList: ['J2o', 'T9s'] } }), spot1(), { noSub: false, combos: comboList });
@@ -433,7 +433,7 @@ module.exports = {
     assert.strictEqual(p20.ok, true);
     assert.strictEqual(p20.positionOk, true);
     assert.deepStrictEqual(p20.got, { position: 'in', action: 'fold' });
-    assert.strictEqual(p20.note, '予測（GTO 真値ではない）');
+    assert.strictEqual(p20.note, '予測です（GTO の正解ではありません）');
 
     var p249 = f5of('Qs3h', { position: 'in', action: 'fold' });
     assert.strictEqual(p249.predicted.position, 'in', '24.9 < 25 は in');

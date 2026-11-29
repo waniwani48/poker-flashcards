@@ -233,9 +233,9 @@ module.exports = {
     });
     // 線の文
     var fake = { answer: 'aHigh', raw: { rest: 40, kHigh: 12, aHigh: 20, draw: 8, pairPlus: 20 }, bd: { rest: 40, kHigh: 12, aHigh: 20, draw: 8, pairPlus: 20 } };
-    assert.strictEqual(E.lineSentence(fake), '残りと Kハイ を全部降ろして、Aハイ の途中');
-    assert.strictEqual(E.lineSentence({ answer: 'draw', raw: { rest: 5, kHigh: 0, aHigh: 20, draw: 8, pairPlus: 67 }, bd: { rest: 5, kHigh: 0, aHigh: 20, draw: 8, pairPlus: 67 } }), '残りと Aハイ を全部降ろして、ドローの途中');
-    assert.strictEqual(E.lineSentence({ answer: 'rest', raw: fake.raw, bd: fake.bd }), '残り（40%）の中だけで払える');
+    assert.strictEqual(E.lineSentence(fake), '残りと Kハイ を全部降ろして、Aハイ の途中まで降ろします');
+    assert.strictEqual(E.lineSentence({ answer: 'draw', raw: { rest: 5, kHigh: 0, aHigh: 20, draw: 8, pairPlus: 67 }, bd: { rest: 5, kHigh: 0, aHigh: 20, draw: 8, pairPlus: 67 } }), '残りと Aハイ を全部降ろして、ドローの途中まで降ろします');
+    assert.strictEqual(E.lineSentence({ answer: 'rest', raw: fake.raw, bd: fake.bd }), '残り（40%）の中だけで払えます');
     var lc = E.lineCat({ rest: 40, kHigh: 12, aHigh: 20, draw: 8, pairPlus: 20 }, 50);
     assert.strictEqual(lc.cat, 'kHigh');
     assert.strictEqual(lc.ambiguous, true, '52 と 50 は近い');

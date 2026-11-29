@@ -36,31 +36,31 @@ PD.ui.settings = (function () {
   // ---- 定数 ----
   var BFACING = [
     { id: 'unknown', label: '未確認' },
-    { id: 'ok', label: 'ok（着地した）' },
-    { id: 'ng', label: 'ng（戻された）' }
+    { id: 'ok', label: 'ok（開けた）' },
+    { id: 'ng', label: 'ng（開けず、戻された）' }
   ];
   var DECIMALS = [
     { id: 1, label: '小数1桁' },
     { id: 2, label: '小数2桁' }
   ];
   var CARDS = ['claude', 'range', 'wizard', 'extra', 'memo', 'practice', 'feedback', 'data', 'reset'];
-  var FB_CLEAR_CONFIRM = '開発コメントを全部消す。コピー済みであることを確認して。\n本当に消す？';
-  var RANGE_STATE_LABEL = { fold: 'フォールド', call: 'コール', '3bet': '3bet', mix: '混合' };
-  var RANGE_CLEAR_CONFIRM = 'レンジ表の自分の編集を消して、同梱の初期値に戻す。\n本当に戻す？';
+  var FB_CLEAR_CONFIRM = '開発コメントを全部消します。コピー済みか確かめてください。\n本当に消しますか？';
+  var RANGE_STATE_LABEL = { fold: 'フォールド', call: 'コール', '3bet': '3ベット', mix: '混合' };
+  var RANGE_CLEAR_CONFIRM = 'レンジ表の自分の編集を消して、同梱の初期値に戻します。\n本当に戻しますか？';
   var MEMO_DECKS = [
     { id: 'pick', label: 'レンジ内訳（タップ）' },
-    { id: 'alpha', label: '必要fold%（α）' },
+    { id: 'alpha', label: '必要フォールド%（α）' },
     { id: 'anchor', label: 'レンジ内訳（まとめて・テスト）' },
     { id: 'eqgap', label: 'EQ差' },
-    { id: 'pf', label: 'PF境界' },
+    { id: 'pf', label: 'プリフロップの境界' },
     { id: 'board', label: 'ボード' }
   ];
-  var MEMO_RESET_CONFIRM = '暗記の記録（SRS の進み具合）を消す。デッキの有効/無効は残る。\n本当に消す？';
+  var MEMO_RESET_CONFIRM = '暗記の記録（間隔を空けた復習の進み具合）を消します。デッキの有効・無効は残ります。\n本当に消しますか？';
   var DEFAULT_MAX_EXTRA = 2;
   var DEFAULT_LOG_CAP = 600;
   var DEFAULT_MODEL = 'claude-opus-5';
-  var EXPORT_WARN = 'この JSON は公開リポに置かない。自己申告した真値と票の中身がそのまま入る。';
-  var RESET_CONFIRM = 'ドリルのデータ（状態・ログ・モデル設定）をすべて消す。API キーは残る。\n本当に消す？';
+  var EXPORT_WARN = 'この JSON は、公開リポジトリに置かないでください。自己申告した正解と、前提票の中身がそのまま入っています。';
+  var RESET_CONFIRM = 'ドリルのデータ（状態・記録・モデル設定）をすべて消します。API キーは残ります。\n本当に消しますか？';
 
   var ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -232,32 +232,32 @@ PD.ui.settings = (function () {
     return '<section class="pd-card pd-settings-card" data-card="claude">' +
       kicker('Claude 採点') +
       '<h2>API キーとモデル</h2>' +
-      '<label class="pd-settings-label" for="pd-settings-key">API キー（この端末の localStorage にだけ保存。暗記 SRS と共有）</label>' +
+      '<label class="pd-settings-label" for="pd-settings-key">API キー（この端末の localStorage にだけ保存されます。暗記の復習ページ own.html と共有です）</label>' +
       '<div class="pd-settings-keyrow">' +
         '<input id="pd-settings-key" class="pd-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" ' +
           'placeholder="' + (key ? '置き換えるなら貼る' : 'sk-ant-… を貼る') + '" value="" data-role="key">' +
         '<button type="button" class="pd-btn pd-btn-ghost" data-act="key-show" aria-pressed="false">表示</button>' +
       '</div>' +
       '<div class="pd-settings-row">' +
-        '<button type="button" class="pd-btn pd-btn-primary" data-act="key-save">保存</button>' +
+        '<button type="button" class="pd-btn pd-btn-primary" data-act="key-save">保存する</button>' +
         '<button type="button" class="pd-btn pd-btn-ghost" data-act="key-clear">削除</button>' +
         '<span class="pd-settings-status" data-role="key-status">' + keyStatusHTML(key) + '</span>' +
       '</div>' +
       '<label class="pd-settings-label" for="pd-settings-model">採点モデル</label>' +
       '<select id="pd-settings-model" class="pd-input" data-act="model">' + opts + '</select>' +
-      '<p class="pd-small pd-mute pd-settings-note">採点は https で開いたときだけ呼べる。file:// ではキー無しの案内まで。</p>' +
+      '<p class="pd-small pd-mute pd-settings-note">採点は、https で開いたときだけ呼び出せます。file:// で開いている場合は、キーが無いときの案内までです。</p>' +
     '</section>';
   }
 
   // ---- Wizard（bbfacing 確認・テストリンク2本・小数桁） ----
   function wizardStatusHTML(bf, dec) {
     if (bf === 'ok') {
-      return 'Truth では <b>BB 応答ノード（小数' + dec + '桁）</b>が主リンクになる。';
+      return '答え合わせの画面では、<b>BB が応答する場面（小数' + dec + '桁）</b>のリンクが主になります。';
     }
     if (bf === 'ng') {
-      return 'ng を記録中。もう一方の桁で試すか、<b>CB ノード＋サイズを1クリック</b>で BB 応答を見る。';
+      return 'ng を記録しています。もう一方の桁で試すか、<b>Cベットの場面でサイズを1回クリック</b>して、BB の応答を見てください。';
     }
-    return 'Truth では確認済みの <b>CB ノード</b>が主リンク。BB 応答ノード直リンクは「要確認」の副リンク。';
+    return '答え合わせの画面では、確認済みの <b>Cベットの場面</b>のリンクが主になります。BB が応答する場面への直リンクは、「確認が必要」な予備のリンクです。';
   }
 
   function testLink(n, url) {
@@ -282,15 +282,15 @@ PD.ui.settings = (function () {
     for (i = 0; i < DECIMALS.length; i++) decs += chip('decimals', DECIMALS[i].id, DECIMALS[i].label, DECIMALS[i].id === dec);
     return '<section class="pd-card pd-settings-card" data-card="wizard">' +
       kicker('GTO Wizard') +
-      '<h2>BB 応答ノードの直リンク確認</h2>' +
-      '<p class="pd-small pd-mute">33%／50% の直リンクは実機確認済み（通常は触らなくてよい）。もし Truth の主リンクで BB 応答ノードに着地しなくなったら、下の2本で確認し「ng」を記録すると CB ノード経由に戻る。小数桁は 33/50 以外のサイズにだけ効く。</p>' +
+      '<h2>BB が応答する場面の直リンクの確認</h2>' +
+      '<p class="pd-small pd-mute">33%／50% の直リンクは、実機で確認済みです（通常は触らなくて構いません）。もし答え合わせの画面の主リンクで、BB が応答する場面が開かなくなったら、下の2本のリンクで確かめてください。そのうえで「ng」を記録すると、Cベットの場面を経由する形に戻ります。小数の桁は、33/50 以外のサイズにだけ効きます。</p>' +
       '<div class="pd-settings-links">' + testLink(1, u1) + testLink(2, u2) + '</div>' +
       '<div class="pd-settings-group" role="group" aria-label="確認結果">' +
         '<span class="pd-settings-label">確認結果</span>' +
         '<div class="pd-settings-chips" data-role="bfacing">' + chips + '</div>' +
       '</div>' +
-      '<div class="pd-settings-group" role="group" aria-label="bet の小数桁">' +
-        '<span class="pd-settings-label">bet の小数桁（33/50% 以外のサイズ用。URL の R1.8 / R1.82）</span>' +
+      '<div class="pd-settings-group" role="group" aria-label="ベットの小数桁">' +
+        '<span class="pd-settings-label">ベットの小数桁（33/50% 以外のサイズ用。URL の R1.8 / R1.82）</span>' +
         '<div class="pd-settings-chips" data-role="decimals">' + decs + '</div>' +
       '</div>' +
       '<p class="pd-settings-status" data-role="wizard-status">' + wizardStatusHTML(bf, dec) + '</p>' +
@@ -305,14 +305,14 @@ PD.ui.settings = (function () {
       famHTML += (i ? ' ' : '') + '<span class="pd-mono pd-settings-fam">' + esc(fams[i]) + '</span>';
     }
     var retired = !!x.retiredAt;
-    var meta = '<span>型：' + esc(gapLabel(x.gap)) + '</span>' +
-      (famHTML ? '<span>由来：' + famHTML + '</span>' : '') +
+    var meta = '<span>外し方の型：' + esc(gapLabel(x.gap)) + '</span>' +
+      (famHTML ? '<span>きっかけ：' + famHTML + '</span>' : '') +
       (x.addedAt ? '<span>追加 ' + esc(x.addedAt) + '</span>' : '');
     var control;
     if (retired) {
-      control = '<span class="pd-settings-badge">退役 ' + esc(x.retiredAt) + '</span>' +
+      control = '<span class="pd-settings-badge">外れた日 ' + esc(x.retiredAt) + '</span>' +
         '<button type="button" class="pd-btn pd-btn-ghost pd-settings-revive" data-act="extra-revive" data-id="' + esc(x.id) + '"' +
-        (canRevive ? '' : ' disabled aria-disabled="true"') + '>再有効化</button>';
+        (canRevive ? '' : ' disabled aria-disabled="true"') + '>有効に戻す</button>';
     } else {
       control = '<label class="pd-settings-switch">' +
         '<input type="checkbox" data-act="extra-toggle" data-id="' + esc(x.id) + '"' + (x.enabled ? ' checked' : '') + '>' +
@@ -338,7 +338,7 @@ PD.ui.settings = (function () {
     var canRevive = active < max;
     var body;
     if (!list.length) {
-      body = '<p class="pd-settings-empty pd-mute">まだ無い。同じ型×族で2回ズレると、次の Drill から欄が1つ増える。</p>';
+      body = '<p class="pd-settings-empty pd-mute">まだありません。同じ型×ボードの種類で2回外すと、次の出題から欄が1つ増えます。</p>';
     } else {
       var items = '';
       for (var i = 0; i < list.length; i++) {
@@ -353,12 +353,12 @@ PD.ui.settings = (function () {
         var p = pend[j];
         if (!p || !p.id) continue;
         rows += '<li><span>' + esc(extraLabel(p.id)) + '</span>' +
-          '<span class="pd-settings-extra-meta"><span>型：' + esc(gapLabel(p.gap)) + '</span>' +
-          (p.family ? '<span>由来：<span class="pd-mono pd-settings-fam">' + esc(p.family) + '</span></span>' : '') +
+          '<span class="pd-settings-extra-meta"><span>外し方の型：' + esc(gapLabel(p.gap)) + '</span>' +
+          (p.family ? '<span>きっかけ：<span class="pd-mono pd-settings-fam">' + esc(p.family) + '</span></span>' : '') +
           (p.since ? '<span>' + esc(p.since) + ' から</span>' : '') + '</span></li>';
       }
       pendHTML = '<h3 class="pd-settings-sub">提案待ち</h3>' +
-        '<p class="pd-small pd-mute">有効枠（' + max + '）が塞がっている間は表示だけ。枠が空くと先頭から昇格する。</p>' +
+        '<p class="pd-small pd-mute">有効にできる欄（' + max + ' つ）がいっぱいの間は、表示だけです。空きができると、先頭から追加されます。</p>' +
         '<ul class="pd-settings-pending">' + rows + '</ul>';
     }
     return '<section class="pd-card pd-settings-card" data-card="extra">' +
@@ -393,18 +393,18 @@ PD.ui.settings = (function () {
       );
     }
     return '<section class="pd-card pd-settings-card" data-card="memo">' +
-      kicker('暗記レーン') +
+      kicker('暗記') +
       '<h2>暗記デッキ</h2>' +
       '<ul class="pd-settings-memo-list">' + items + '</ul>' +
-      '<p class="pd-small pd-mute pd-settings-note">エクスポート JSON には暗記の記録（SRS の進み具合）も含まれる。</p>' +
+      '<p class="pd-small pd-mute pd-settings-note">エクスポートした JSON には、暗記の記録（間隔を空けた復習の進み具合）も含まれます。</p>' +
       '<button type="button" class="pd-btn pd-settings-danger" data-act="memo-reset">暗記の記録をリセット</button>' +
     '</section>';
   }
 
   // ---- 練習の操作（見積もり・暗記のタップ式の出題） ----
   var PREFS = [
-    { id: 'estAutoNext', label: '正解したら自動で次へ', note: 'オフなら、正解でも「次へ」を押すまで待つ' },
-    { id: 'vibrate', label: '振動で知らせる', note: '正解は短く、不正解は2回。振動に対応していない端末では何も起きない' }
+    { id: 'estAutoNext', label: '正解したら自動で次へ', note: 'オフにすると、正解でも「次へ」を押すまで待ちます' },
+    { id: 'vibrate', label: '振動で知らせる', note: '正解は短く、不正解は2回振動します。振動に対応していない端末では、何も起きません' }
   ];
 
   function prefOn(s, id) { return !!s && s[id] !== false; }
@@ -437,7 +437,7 @@ PD.ui.settings = (function () {
     return '<section class="pd-card pd-settings-card" data-card="data">' +
       kicker('データ') +
       '<h2>エクスポート・インポート</h2>' +
-      '<p class="pd-settings-status">保存済みログ <b data-role="log-count">' + n + '</b> 件（上限 ' + logCap() + ' 件。超えると古い順に間引く）</p>' +
+      '<p class="pd-settings-status">保存済みログ <b data-role="log-count">' + n + '</b> 件（上限 ' + logCap() + ' 件。超えると、古いものから間引かれます）</p>' +
       '<div class="pd-settings-warn" role="note">' + esc(EXPORT_WARN) + '</div>' +
       '<div class="pd-settings-row">' +
         '<button type="button" class="pd-btn pd-btn-truth" data-act="export">エクスポート JSON を作る</button>' +
@@ -451,7 +451,7 @@ PD.ui.settings = (function () {
         '</div>' +
       '</div>' +
       '<h3 class="pd-settings-sub">インポート</h3>' +
-      '<p class="pd-small pd-mute">エクスポート JSON を貼るか、ファイルを選ぶ。ログは id で重複を除いて統合し、格子は取り込んだログから再計算する。</p>' +
+      '<p class="pd-small pd-mute">エクスポートした JSON を貼り付けるか、ファイルを選んでください。重複した記録は除いて統合し、弱点マップは取り込んだ記録から作り直します。</p>' +
       '<label class="pd-sr" for="pd-settings-import-in">インポートする JSON</label>' +
       '<textarea id="pd-settings-import-in" class="pd-input pd-settings-json" data-role="import-in" rows="4" placeholder="{&quot;v&quot;:1, …}"></textarea>' +
       '<div class="pd-settings-row">' +
@@ -470,8 +470,8 @@ PD.ui.settings = (function () {
     var sum = (R && typeof R.summary === 'function') ? R.summary(range) : null;
     if (!sum) return '—';
     var filled = (typeof R.isFilled === 'function') ? R.isFilled(range) : false;
-    return 'コール <b>' + esc(sum.callPct) + '%</b>（' + esc(sum.callCombos) + ' コンボ）／3bet <b>' + esc(sum.threeBetPct) + '%</b>（' +
-      esc(sum.threeBetCombos) + ' コンボ）' + (filled ? '' : '／<span class="pd-settings-pending">未入力（コール 20 セル以上で判定が有効）</span>');
+    return 'コール <b>' + esc(sum.callPct) + '%</b>（' + esc(sum.callCombos) + ' コンボ）／3ベット <b>' + esc(sum.threeBetPct) + '%</b>（' +
+      esc(sum.threeBetCombos) + ' コンボ）' + (filled ? '' : '／<span class="pd-settings-pending">未入力です（コールのマスが20個以上になると、判定が使えます）</span>');
   }
 
   function rangeCellHTML(hand, state) {
@@ -484,19 +484,19 @@ PD.ui.settings = (function () {
     var R = rangeApi();
     var head = '<section class="pd-card pd-settings-card" data-card="range">' + kicker('BB の守りレンジ（vs BTN 2.5bb）') + '<h2>レンジ表</h2>';
     if (!R || !Array.isArray(R.HAND_GRID) || typeof R.load !== 'function') {
-      return head + '<p class="pd-small pd-mute">レンジモジュールが読み込まれていない。</p></section>';
+      return head + '<p class="pd-small pd-mute">レンジ表の機能が読み込まれていません。ページを開き直してください。</p></section>';
     }
     var range = R.load();
     var cells = R.HAND_GRID.map(function (row) {
       return row.map(function (hand) { return rangeCellHTML(hand, (range.cells || {})[hand] || 'fold'); }).join('');
     }).join('');
     return head +
-      '<p class="pd-small pd-mute">タップで <b>フォールド → コール → 3bet → 混合</b> と切り替わる（即保存）。Wizard の BB 応答ノードを見ながら埋める。' +
-      'この表が前提票①〜⑤のアプリ判定と、暗記 PF 境界の正解になる。</p>' +
+      '<p class="pd-small pd-mute">マスをタップするたびに、<b>フォールド → コール → 3ベット → 混合</b> の順に切り替わります（すぐ保存されます）。Wizard で BB が応答する場面を見ながら、埋めてください。' +
+      'この表が、前提票①〜⑤のアプリ判定と、暗記のプリフロップの境界の正解になります。</p>' +
       '<p class="pd-settings-status" data-role="range-status">' + rangeStatusHTML(R, range) + '</p>' +
       '<div class="pd-range-grid" role="group" aria-label="BB の守りレンジ 13×13">' + cells + '</div>' +
       '<p class="pd-range-legend pd-small"><span data-state="fold">フォールド</span><span data-state="call">コール</span>' +
-        '<span data-state="3bet">3bet</span><span data-state="mix">混合</span></p>' +
+        '<span data-state="3bet">3ベット</span><span data-state="mix">混合</span></p>' +
       '<div class="pd-settings-row">' +
         '<button type="button" class="pd-btn pd-btn-ghost" data-act="range-clear">自分の編集を消して初期値に戻す</button>' +
       '</div>' +
@@ -518,10 +518,10 @@ PD.ui.settings = (function () {
     return '<section class="pd-card pd-settings-card" data-card="feedback">' +
       kicker('開発コメント') +
       '<h2>アプリへの修正メモ</h2>' +
-      '<p class="pd-small pd-mute">各画面の ✎ で書いたメモ。「まとめてコピー」して Claude のチャットに貼ると、修正に回せる。</p>' +
+      '<p class="pd-small pd-mute">各画面の ✎ で書いたメモです。「まとめてコピー」を押して Claude のチャットに貼ると、修正に回せます。</p>' +
       (items
         ? '<ul class="pd-settings-fb-list">' + items + '</ul>'
-        : '<p class="pd-settings-empty pd-small pd-mute">まだ無い。右上の ✎ からどの画面でも書ける。</p>') +
+        : '<p class="pd-settings-empty pd-small pd-mute">まだありません。右上の ✎ から、どの画面でも書けます。</p>') +
       '<div class="pd-settings-row">' +
         '<button type="button" class="pd-btn pd-btn-truth" data-act="fb-copy"' + (items ? '' : ' disabled') + '>まとめてコピー</button>' +
         '<button type="button" class="pd-btn pd-btn-ghost" data-act="fb-clear"' + (items ? '' : ' disabled') + '>全部消す</button>' +
@@ -534,7 +534,7 @@ PD.ui.settings = (function () {
     return '<section class="pd-card pd-settings-card" data-card="reset">' +
       kicker('リセット') +
       '<h2>ドリルのデータを消す</h2>' +
-      '<p class="pd-small pd-mute">状態・ログ・モデル設定（pd_ のキー）を消す。API キーは残る。消す前にエクスポートしておく。</p>' +
+      '<p class="pd-small pd-mute">状態・記録・モデル設定（pd_ のキー）を消します。API キーは残ります。消す前に、エクスポートしておいてください。</p>' +
       '<button type="button" class="pd-btn pd-settings-danger" data-act="reset">すべて消去</button>' +
     '</section>';
   }
@@ -561,7 +561,7 @@ PD.ui.settings = (function () {
     var out = '';
     for (var i = 0; i < CARDS.length; i++) out += cardHTML(ctx, CARDS[i]);
     return out + '<p class="pd-settings-foot"><button type="button" class="pd-btn pd-btn-ghost" data-go="home">ホームへ戻る</button></p>' +
-      '<p class="pd-settings-own"><a class="pd-btn pd-btn-ghost" href="../own.html">暗記 SRS（own.html）を開く</a></p>';
+      '<p class="pd-settings-own"><a class="pd-btn pd-btn-ghost" href="../own.html">暗記の復習ページ（own.html）を開く</a></p>';
   }
 
   // ---------------------------------------------------------------------------
@@ -571,28 +571,28 @@ PD.ui.settings = (function () {
   function actKeySave(ctx, val) {
     var st = store();
     var key = (val === null || val === undefined) ? '' : String(val).trim();
-    if (!key) return result(false, 'キーが空。消すときは「削除」を押す');
-    if (!has(st, 'setApiKey')) return result(false, '保存先（store）が見つからない');
+    if (!key) return result(false, 'キーが入っていません。キーを消したいときは、「削除」を押してください。');
+    if (!has(st, 'setApiKey')) return result(false, '保存の機能が見つかりません。ページを開き直してください。');
     st.setApiKey(key);
     var saved = currentKey();
     syncJudgeState(ctx, !!saved);
-    return result(!!saved, saved ? 'API キーを保存した' : 'API キーを保存できなかった');
+    return result(!!saved, saved ? 'API キーを保存しました。' : 'API キーを保存できませんでした。');
   }
 
   function actKeyClear(ctx) {
     var st = store();
     if (has(st, 'setApiKey')) st.setApiKey('');
     syncJudgeState(ctx, false);
-    return result(true, 'API キーを削除した');
+    return result(true, 'API キーを削除しました。');
   }
 
   function actModel(ctx, val) {
     var st = store();
     var id = (val === null || val === undefined) ? '' : String(val).trim();
-    if (!id) return result(false, 'モデルが空');
-    if (!has(st, 'setModel')) return result(false, '保存先（store）が見つからない');
+    if (!id) return result(false, 'モデルが選ばれていません。モデルを選んでください。');
+    if (!has(st, 'setModel')) return result(false, '保存の機能が見つかりません。ページを開き直してください。');
     st.setModel(id);
-    return result(true, '採点モデルを ' + currentModel() + ' にした');
+    return result(true, '採点モデルを ' + currentModel() + ' にしました。');
   }
 
   function actBfacing(ctx, val) {
@@ -601,14 +601,14 @@ PD.ui.settings = (function () {
     // ok のときだけ BB 応答ノードが主リンク（SPEC ②）。wizardNode も合わせておく
     s.wizardNode = s.wizardBfacing === 'ok' ? 'bbfacing' : 'cb';
     saveState(ctx);
-    return result(true, 'Wizard の確認結果を「' + s.wizardBfacing + '」にした');
+    return result(true, 'Wizard の確認結果を「' + s.wizardBfacing + '」にしました。');
   }
 
   function actDecimals(ctx, val) {
     var s = ensureState(ctx);
     s.wizardBetDecimals = (String(val) === '2') ? 2 : 1;
     saveState(ctx);
-    return result(true, 'bet の小数桁を ' + s.wizardBetDecimals + ' 桁にした');
+    return result(true, 'ベットの小数桁を ' + s.wizardBetDecimals + ' 桁にしました。');
   }
 
   /** val = { id, enabled } */
@@ -616,25 +616,25 @@ PD.ui.settings = (function () {
     var s = ensureState(ctx);
     var id = val && val.id;
     var x = findExtra(s, id);
-    if (!x) return result(false, 'その欄は無い');
-    if (x.retiredAt) return result(false, '退役した欄は「再有効化」で戻す');
+    if (!x) return result(false, 'その欄は見つかりません。');
+    if (x.retiredAt) return result(false, '外れた欄は、「有効に戻す」で戻してください。');
     x.enabled = !!(val && val.enabled);
     saveState(ctx);
-    return result(true, '「' + extraLabel(id) + '」を' + (x.enabled ? '有効' : '無効') + 'にした');
+    return result(true, '「' + extraLabel(id) + '」を' + (x.enabled ? '有効' : '無効') + 'にしました。');
   }
 
   function actExtraRevive(ctx, id) {
     var s = ensureState(ctx);
     var x = findExtra(s, id);
-    if (!x) return result(false, 'その欄は無い');
-    if (!x.retiredAt) return result(false, 'その欄は退役していない');
+    if (!x) return result(false, 'その欄は見つかりません。');
+    if (!x.retiredAt) return result(false, 'その欄は外れていません。');
     if (activeExtraCount(s) >= maxActiveExtra()) {
-      return result(false, '有効枠（' + maxActiveExtra() + '）が塞がっている。先にどれかを無効にする');
+      return result(false, '有効にできる欄（' + maxActiveExtra() + ' つ）がいっぱいです。先にどれかを無効にしてください。');
     }
     x.retiredAt = null;
     x.enabled = true;
     saveState(ctx);
-    return result(true, '「' + extraLabel(id) + '」を再有効化した', ['extra']);
+    return result(true, '「' + extraLabel(id) + '」を有効に戻しました。', ['extra']);
   }
 
   /** val = { id, enabled } */
@@ -644,50 +644,50 @@ PD.ui.settings = (function () {
     var id = val && val.id;
     var known = null;
     for (var i = 0; i < PREFS.length; i++) if (PREFS[i].id === id) known = PREFS[i];
-    if (!known) return result(false, '未知の設定');
+    if (!known) return result(false, 'この設定は見つかりません。');
     s[id] = !!(val && val.enabled);
     saveState(ctx);
-    return result(true, '「' + known.label + '」を' + (s[id] ? 'オン' : 'オフ') + 'にした');
+    return result(true, '「' + known.label + '」を' + (s[id] ? 'オン' : 'オフ') + 'にしました。');
   }
 
   function actMemoDeck(ctx, val) {
     var m = PD.memo;
-    if (!has(m, 'loadState') || !has(m, 'saveState')) return result(false, '暗記レーンが見つからない');
+    if (!has(m, 'loadState') || !has(m, 'saveState')) return result(false, '暗記の機能が見つかりません。ページを開き直してください。');
     var id = val && val.id;
     var known = false;
     for (var i = 0; i < MEMO_DECKS.length; i++) if (MEMO_DECKS[i].id === id) known = true;
-    if (!known) return result(false, '未知の暗記デッキ');
+    if (!known) return result(false, 'この暗記デッキは見つかりません。');
     var state = m.loadState();
     if (!state.decks || typeof state.decks !== 'object') state.decks = {};
     state.decks[id] = !!(val && val.enabled);
     m.saveState(state);
-    return result(true, '暗記デッキ「' + id + '」を' + (state.decks[id] ? '有効' : '無効') + 'にした');
+    return result(true, '暗記デッキ「' + id + '」を' + (state.decks[id] ? '有効' : '無効') + 'にしました。');
   }
 
   /** cards／daily だけを既定へ戻す。デッキの有効/無効（decks）は残す */
   function actMemoReset(ctx) {
     var m = PD.memo;
-    if (!has(m, 'loadState') || !has(m, 'saveState') || !has(m, 'defaultState')) return result(false, '暗記レーンが見つからない');
+    if (!has(m, 'loadState') || !has(m, 'saveState') || !has(m, 'defaultState')) return result(false, '暗記の機能が見つかりません。ページを開き直してください。');
     var cur = m.loadState();
     var fresh = m.defaultState();
     fresh.decks = cur.decks;
     m.saveState(fresh);
-    return result(true, '暗記の記録をリセットした', ['memo']);
+    return result(true, '暗記の記録をリセットしました。', ['memo']);
   }
 
   function actExport(ctx) {
     var st = store();
-    if (!has(st, 'exportJSON')) return result(false, 'エクスポート先（store）が見つからない');
+    if (!has(st, 'exportJSON')) return result(false, 'エクスポートの機能が見つかりません。ページを開き直してください。');
     var text = st.exportJSON();
-    return result(true, 'エクスポート JSON を作った（' + Math.round(text.length / 1024) + ' KB）', [], text);
+    return result(true, 'エクスポート JSON を作りました（' + Math.round(text.length / 1024) + ' KB）', [], text);
   }
 
   function actImport(ctx, text) {
     var st = store();
-    if (!text || !String(text).trim()) return result(false, 'JSON が空');
-    if (!has(st, 'importJSON')) return result(false, 'インポート先（store）が見つからない');
+    if (!text || !String(text).trim()) return result(false, 'JSON が入っていません。貼り付けるか、ファイルを選んでください。');
+    if (!has(st, 'importJSON')) return result(false, 'インポートの機能が見つかりません。ページを開き直してください。');
     var r = st.importJSON(String(text));
-    var msg = r && r.msg ? r.msg : (r && r.ok ? '取り込んだ' : '取り込めなかった');
+    var msg = r && r.msg ? r.msg : (r && r.ok ? '取り込みました。' : '取り込めませんでした。');
     if (!r || !r.ok) return result(false, msg);
     reloadCtx(ctx);
     return result(true, msg, ['extra', 'data'], { added: r.added, skipped: r.skipped });
@@ -696,33 +696,33 @@ PD.ui.settings = (function () {
   function actRangeCell(ctx, hand) {
     var R = rangeApi();
     if (!R || typeof R.load !== 'function' || typeof R.cycle !== 'function' || typeof R.setCell !== 'function') {
-      return result(false, 'レンジモジュールが見つからない');
+      return result(false, 'レンジ表の機能が見つかりません。ページを開き直してください。');
     }
     var range = R.load();
     var cur = (range.cells || {})[hand] || 'fold';
     var next = R.cycle(cur);
     var updated = R.setCell(range, hand, next, new Date().toISOString());
     var saved = (typeof R.save === 'function') ? R.save(updated) : false;
-    if (!saved) return result(false, '保存できなかった（ストレージ容量か、プライベートモード）');
+    if (!saved) return result(false, '保存できませんでした。端末の保存容量か、プライベートモードが原因かもしれません。');
     return result(true, '', [], { hand: hand, state: next, status: rangeStatusHTML(R, updated) });
   }
 
   function actRangeClear(ctx) {
     var R = rangeApi();
-    if (!R || typeof R.clear !== 'function') return result(false, 'レンジモジュールが見つからない');
+    if (!R || typeof R.clear !== 'function') return result(false, 'レンジ表の機能が見つかりません。ページを開き直してください。');
     R.clear();
-    return result(true, '初期値に戻した', ['range']);
+    return result(true, '初期値に戻しました。', ['range']);
   }
 
   /** 確認ダイアログは render 側。ここは消すだけ（pokerApiKey は store.resetAll が残す） */
   function actReset(ctx) {
     var st = store();
-    if (!has(st, 'resetAll')) return result(false, 'store が見つからない');
+    if (!has(st, 'resetAll')) return result(false, '保存の機能が見つかりません。ページを開き直してください。');
     st.resetAll();
     ctx.state = null;
     reloadCtx(ctx);
     syncJudgeState(ctx, !!currentKey());
-    return result(true, 'ドリルのデータを消した（API キーは残っている）', CARDS.slice());
+    return result(true, 'ドリルのデータを消しました（API キーは残っています）。', CARDS.slice());
   }
 
   /**
@@ -748,7 +748,7 @@ PD.ui.settings = (function () {
       case 'export': return actExport(ctx);
       case 'import': return actImport(ctx, val);
       case 'reset': return actReset(ctx);
-      default: return result(false, '未知の操作：' + String(act));
+      default: return result(false, 'この操作は使えません：' + String(act));
     }
   }
 
@@ -846,18 +846,18 @@ PD.ui.settings = (function () {
   function onExportCopy(el, ctx) {
     var out = q(el, '[data-role="export-out"]');
     var text = out ? out.value : '';
-    if (!text) { toast(ctx, '先に「エクスポート JSON を作る」を押す'); return; }
+    if (!text) { toast(ctx, '先に「エクスポート JSON を作る」を押してください。'); return; }
     copyText(text, out).then(function (ok) {
-      toast(ctx, ok ? 'コピーした' : 'コピーできなかった。テキストを選択して手で控える');
+      toast(ctx, ok ? 'コピーしました。' : 'コピーできませんでした。テキストを選んで、手で控えてください。');
     });
   }
 
   function onExportDownload(el, ctx) {
     var out = q(el, '[data-role="export-out"]');
     var text = out ? out.value : '';
-    if (!text) { toast(ctx, '先に「エクスポート JSON を作る」を押す'); return; }
+    if (!text) { toast(ctx, '先に「エクスポート JSON を作る」を押してください。'); return; }
     if (typeof Blob === 'undefined' || !root.URL || typeof root.URL.createObjectURL !== 'function') {
-      toast(ctx, 'この環境ではダウンロードできない。コピーを使う');
+      toast(ctx, 'この環境ではダウンロードできません。コピーを使ってください。');
       return;
     }
     var blob = new Blob([text], { type: 'application/json' });
@@ -872,7 +872,7 @@ PD.ui.settings = (function () {
       if (a.parentNode) a.parentNode.removeChild(a);
       try { root.URL.revokeObjectURL(url); } catch (e) { /* 無視 */ }
     }, 1000);
-    toast(ctx, a.download + ' を保存した');
+    toast(ctx, a.download + ' を保存しました。');
   }
 
   function onImportText(el, ctx, text) {
@@ -884,7 +884,7 @@ PD.ui.settings = (function () {
   function onImportFile(el, ctx, input) {
     var f = input && input.files && input.files[0];
     if (!f) return;
-    if (typeof FileReader === 'undefined') { toast(ctx, 'この環境ではファイルを読めない。貼り付けを使う'); return; }
+    if (typeof FileReader === 'undefined') { toast(ctx, 'この環境ではファイルを読めません。貼り付けを使ってください。'); return; }
     var reader = new FileReader();
     reader.onload = function () {
       var ta = q(el, '[data-role="import-in"]');
@@ -892,7 +892,7 @@ PD.ui.settings = (function () {
       onImportText(el, ctx, reader.result);
       try { input.value = ''; } catch (e) { /* 一部ブラウザで不可 */ }
     };
-    reader.onerror = function () { toast(ctx, 'ファイルを読めなかった'); };
+    reader.onerror = function () { toast(ctx, 'ファイルを読めませんでした。'); };
     reader.readAsText(f);
   }
 
@@ -978,9 +978,9 @@ PD.ui.settings = (function () {
       case 'fb-copy': {
         var stc = store();
         var text = (stc && typeof stc.feedbackText === 'function') ? stc.feedbackText() : '';
-        if (!text) { toast(ctx, 'コメントが無い'); return; }
+        if (!text) { toast(ctx, 'コメントがありません。'); return; }
         copyText(text, null).then(function (ok) {
-          toast(ctx, ok ? 'コピーした。Claude のチャットに貼る' : 'コピーできなかった');
+          toast(ctx, ok ? 'コピーしました。Claude のチャットに貼ってください。' : 'コピーできませんでした。');
         });
         return;
       }
@@ -996,7 +996,7 @@ PD.ui.settings = (function () {
         var stf = store();
         if (stf && typeof stf.clearFeedback === 'function') stf.clearFeedback();
         applyCards(el, ctx, ['feedback']);
-        toast(ctx, '開発コメントを消した');
+        toast(ctx, '開発コメントを消しました。');
         return;
       }
       default: return;

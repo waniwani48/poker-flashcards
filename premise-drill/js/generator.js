@@ -314,7 +314,7 @@ PD.gen = (function () {
         }
       }
     }
-    throw new Error('PD.gen: このボードでは Hero プールから手を作れません: ' + needCards().fmt(board));
+    throw new Error('PD.gen: このボードでは Hero プールからハンドを作れません: ' + needCards().fmt(board));
   }
 
   // ---------------------------------------------------------------- ボード抽選
@@ -425,15 +425,15 @@ PD.gen = (function () {
     var pb = C.parseBoard(input.board);
     if (!pb.ok) return { ok: false, err: 'ボード：' + pb.err };
     var ph = C.parseHand(input.hero);
-    if (!ph.ok) return { ok: false, err: 'Hero：' + ph.err };
+    if (!ph.ok) return { ok: false, err: '自分のハンド：' + ph.err };
     for (var i = 0; i < ph.cards.length; i++) {
       if (onBoard(pb.cards, ph.cards[i].r, ph.cards[i].s)) {
-        return { ok: false, err: 'Hero のカードがボードと重複: ' + C.fmt([ph.cards[i]]) };
+        return { ok: false, err: '自分のカード（' + C.fmt([ph.cards[i]]) + '）がボードと同じです。ボードに無いカードにしてください。' };
       }
     }
     var size = Number(input.size);
-    if (!isNum(size) || size <= 0) return { ok: false, err: 'サイズは正の数（%）で入力' };
-    if (C.classifyBoard(pb.cards).cls === 'trips') return { ok: false, err: 'トリップスのボードは対象外' };
+    if (!isNum(size) || size <= 0) return { ok: false, err: 'サイズは0より大きい数（%）で入力してください。' };
+    if (C.classifyBoard(pb.cards).cls === 'trips') return { ok: false, err: 'トリップス（同じランクが3枚）のボードは対象外です。別のボードにしてください。' };
     var id = needUtil().id('s');
     return { ok: true, spot: buildSpot(pb.cards, ph.cards, 'manual', size, null, id) };
   }
@@ -446,7 +446,7 @@ PD.gen = (function () {
     var m = RE_BOARD_ABS.exec(t.toUpperCase().replace(/(R|TT|M)$/, function (x) { return x.toLowerCase(); }));
     if (!m) {
       var p = C.parseBoard(t);
-      if (!p.ok) return { ok: false, err: 'ボード：' + p.err + '（または K75r / K75tt / K75m 形式）' };
+      if (!p.ok) return { ok: false, err: 'ボード：' + p.err + ' K75r・K75tt・K75m の書き方でも入力できます。' };
       return { ok: true, cards: sortDesc(p.cards), abstract: false };
     }
     var ranks = [rankValue(m[1]), rankValue(m[2]), rankValue(m[3])];
@@ -466,14 +466,14 @@ PD.gen = (function () {
       }
       if (!dup) return { ok: true, cards: sortDesc(cs), abstract: true };
     }
-    return { ok: false, err: 'ボード：そのランクとテクスチャの組は作れません（' + t + '）' };
+    return { ok: false, err: 'ボード：そのランクとスートの組み合わせは作れません（' + t + '）。別の指定にしてください。' };
   }
 
   function parseSizeToken(tok) {
     var m = RE_SIZE.exec(String(tok || '').toLowerCase());
-    if (!m) return { ok: false, err: 'サイズ：33 / b50 / 50% の形式で入力' };
+    if (!m) return { ok: false, err: 'サイズの書き方が違います。33・b50・50% のように入力してください。' };
     var n = Number(m[1]);
-    if (!isNum(n) || n <= 0) return { ok: false, err: 'サイズは正の数（%）で入力' };
+    if (!isNum(n) || n <= 0) return { ok: false, err: 'サイズは0より大きい数（%）で入力してください。' };
     return { ok: true, size: n };
   }
 
@@ -485,19 +485,19 @@ PD.gen = (function () {
     var r1, r2, s1, s2;
     if (m) {
       r1 = rankValue(m[1]); s1 = m[2]; r2 = rankValue(m[3]); s2 = m[4];
-      if (r1 === r2 && s1 === s2) return { ok: false, err: 'Hero：同じカードが重複' };
+      if (r1 === r2 && s1 === s2) return { ok: false, err: '自分のハンド：同じカードが2回入っています。別のカードにしてください。' };
       if (r1 < r2) { var tr = r1; r1 = r2; r2 = tr; var ts = s1; s1 = s2; s2 = ts; }
       return { ok: true, hand: { r1: r1, r2: r2, kind: r1 === r2 ? 'p' : (s1 === s2 ? 's' : 'o') }, suits: [s1, s2] };
     }
     m = RE_HAND_RR_SS.exec(up.replace(/([SHDC])([SHDC])$/, function (x, a, b) { return a.toLowerCase() + b.toLowerCase(); }));
     if (m) {
       r1 = rankValue(m[1]); s1 = m[3]; r2 = rankValue(m[2]); s2 = m[4];
-      if (r1 === r2 && s1 === s2) return { ok: false, err: 'Hero：同じカードが重複' };
+      if (r1 === r2 && s1 === s2) return { ok: false, err: '自分のハンド：同じカードが2回入っています。別のカードにしてください。' };
       if (r1 < r2) { var tr2 = r1; r1 = r2; r2 = tr2; var ts2 = s1; s1 = s2; s2 = ts2; }
       return { ok: true, hand: { r1: r1, r2: r2, kind: r1 === r2 ? 'p' : (s1 === s2 ? 's' : 'o') }, suits: [s1, s2] };
     }
     var h = parseHandName(t);
-    if (!h) return { ok: false, err: 'Hero：A4s / AKo / 55 / Ad4d の形式で入力' };
+    if (!h) return { ok: false, err: '自分のハンドの書き方が違います。A4s・AKo・55・Ad4d のように入力してください。' };
     return { ok: true, hand: h, suits: null };
   }
 
@@ -512,7 +512,7 @@ PD.gen = (function () {
   function parseShorthand(text) {
     var C = needCards();
     var toks = String(text === null || text === undefined ? '' : text).trim().split(/\s+/).filter(function (x) { return x; });
-    if (toks.length !== 3) return { ok: false, err: '「ボード サイズ Hero」の3語で入力（例 K75r 33 A4s）' };
+    if (toks.length !== 3) return { ok: false, err: '「ボード サイズ ハンド」の3語を空白で区切って入力してください（例：K75r 33 A4s）。' };
     var b = parseBoardToken(toks[0]);
     if (!b.ok) return { ok: false, err: b.err };
     var sz = parseSizeToken(toks[1]);
@@ -529,7 +529,7 @@ PD.gen = (function () {
     if (ht.suits && !b.abstract) {
       var hc = [{ r: hand.r1, s: ht.suits[0] }, { r: hand.r2, s: ht.suits[1] }];
       for (var i = 0; i < 2; i++) {
-        if (onBoard(board, hc[i].r, hc[i].s)) return { ok: false, err: 'Hero のカードがボードと重複: ' + C.fmt([hc[i]]) };
+        if (onBoard(board, hc[i].r, hc[i].s)) return { ok: false, err: '自分のカード（' + C.fmt([hc[i]]) + '）がボードと同じです。ボードに無いカードにしてください。' };
       }
       res.hero = C.fmt(sortDesc(hc));
       return res;
@@ -546,13 +546,13 @@ PD.gen = (function () {
         return res;
       }
       opts = same.length ? same : other;
-      if (!opts.length) return { ok: false, err: 'Hero：そのハンドはこのボードでは作れません' };
+      if (!opts.length) return { ok: false, err: '自分のハンド：このボードでは、そのハンドは作れません。別のハンドにしてください。' };
       res.hero = C.fmt(opts[0]);
       return res;
     }
 
     opts = suitOptions(hand, hand.kind === 'p' ? 'pocket' : 'off', board, ht.suits);
-    if (!opts.length) return { ok: false, err: 'Hero：そのハンドはこのボードでは作れません' };
+    if (!opts.length) return { ok: false, err: '自分のハンド：このボードでは、そのハンドは作れません。別のハンドにしてください。' };
     res.hero = C.fmt(opts[0]);
     return res;
   }

@@ -16,7 +16,7 @@ PD.app = (function () {
 
   var VIEWS = ['home', 'drill', 'truth', 'map', 'settings', 'speed', 'import', 'review', 'memo', 'guide', 'est'];
   var TOAST_MS = 2400;
-  var SAVE_FAIL_MSG = '保存できませんでした。エクスポートして整理してください';
+  var SAVE_FAIL_MSG = '保存できませんでした。エクスポートしてから、古い記録を整理してください。';
   var BASE_FIELDS = ['f1', 'f2', 'f3', 'f4', 'f5'];
 
   function has(obj, fn) { return !!obj && typeof obj[fn] === 'function'; }
@@ -137,9 +137,9 @@ PD.app = (function () {
   function renderUnimplemented(el, view) {
     el.innerHTML =
       '<section class="pd-card pd-unimpl">' +
-        '<h2>未実装</h2>' +
-        '<p class="pd-mute">画面「' + esc(view) + '」はまだ実装されていません。</p>' +
-        '<p><button type="button" class="pd-btn pd-btn-ghost" data-go="home">ホームへ</button></p>' +
+        '<h2>まだ使えません</h2>' +
+        '<p class="pd-mute">「' + esc(view) + '」の画面はまだ使えません。</p>' +
+        '<p><button type="button" class="pd-btn pd-btn-ghost" data-go="home">ホームに戻る</button></p>' +
       '</section>';
   }
 
@@ -269,11 +269,11 @@ PD.app = (function () {
     ov.innerHTML =
       '<div class="pd-fb-sheet pd-card" role="dialog" aria-label="開発コメント">' +
         '<h2>開発コメント</h2>' +
-        '<p class="pd-small pd-mute">気づいた不具合・分かりにくい所・欲しい機能を一言。画面とボードは自動で添付。設定の「開発コメント」からまとめてコピーして Claude に貼ると修正に回る。</p>' +
+        '<p class="pd-small pd-mute">気づいた不具合、分かりにくい所、欲しい機能を一言書いてください。画面とボードは自動で付きます。設定の「開発コメント」からまとめてコピーし、Claude に貼ると、修正に回せます。</p>' +
         '<textarea class="pd-input pd-fb-text" rows="4" placeholder="例：③の文言が分かりにくい"></textarea>' +
         '<div class="pd-fb-btns">' +
           '<button type="button" class="pd-btn pd-btn-ghost" data-fb="cancel">やめる</button>' +
-          '<button type="button" class="pd-btn pd-btn-primary" data-fb="save">保存</button>' +
+          '<button type="button" class="pd-btn pd-btn-primary" data-fb="save">保存する</button>' +
         '</div>' +
       '</div>';
     document.body.appendChild(ov);
@@ -287,8 +287,8 @@ PD.app = (function () {
       if (!b) return;
       if (b.getAttribute('data-fb') === 'save') {
         var r = has(PD.store, 'addFeedback') ? PD.store.addFeedback(ta ? ta.value : '', feedbackCtxInfo()) : { ok: false };
-        if (!r.ok) { toast(r.msg || '保存できなかった'); return; }
-        toast('コメントを保存した（設定からまとめてコピーできる）');
+        if (!r.ok) { toast(r.msg || '保存できませんでした。もう一度試してください。'); return; }
+        toast('コメントを保存しました。設定からまとめてコピーできます。');
       }
       ov.remove();
     });
@@ -408,7 +408,7 @@ PD.app = (function () {
   function commit(opts) {
     opts = opts || {};
     if (!ctx.spot || !ctx.sheet) {
-      toast('出題がありません');
+      toast('出題がありません。');
       return null;
     }
     var S = PD.sheet;
@@ -416,7 +416,7 @@ PD.app = (function () {
     var cc = has(S, 'canCommit') ? S.canCommit(fields, ctx.sheet, ctx.spot) : { ok: true, missing: [] };
     var timedOut = opts.timedOut === true;
     if (!cc.ok && !timedOut && ctx.tempo !== 'speed') {
-      toast('未充足：' + cc.missing.join('／'));
+      toast('入力が足りない欄：' + cc.missing.join('、') + '。');
       return null;
     }
 
@@ -512,7 +512,7 @@ PD.app = (function () {
   function saveOutcome() {
     var entry = ctx.entry;
     if (!entry || !entry.spot || !entry.sheet) {
-      toast('保存する票がありません');
+      toast('保存する前提票がありません。');
       return { ok: false, outcome: null };
     }
     normalizeEntry(entry);
@@ -520,7 +520,7 @@ PD.app = (function () {
     // slow/live は真値必須（UI の保存ボタン無効化と二重の防御）。アプリ判定（entry.local）があれば Wizard の真値は任意
     var hasLocal = !!(entry.local && entry.local.available === true);
     if (entry.mode !== 'speed' && !(entry.truth && entry.truth.used === true) && !hasLocal) {
-      toast('真値（Wizard で見た数字）を入れてから保存してください');
+      toast('正解（Wizard の値）を入れてから保存してください。');
       return { ok: false, outcome: null };
     }
 
@@ -557,8 +557,8 @@ PD.app = (function () {
     clearDrill();
     go('home');
     var msg = '保存しました';
-    if (outcome && outcome.added) msg = '保存しました。次回から欄が1つ増えます';
-    else if (r.trimmed) msg = '保存しました（上限超過で古い ' + r.trimmed + ' 件を間引き）';
+    if (outcome && outcome.added) msg = '保存しました。次回から欄が1つ増えます。';
+    else if (r.trimmed) msg = '保存しました（上限を超えたため、古い ' + r.trimmed + ' 件を間引きました）';
     toast(msg);
     return { ok: true, outcome: outcome };
   }
@@ -566,7 +566,7 @@ PD.app = (function () {
   /** gen.nextSpot → start（Phase A は slow・drill のみ） */
   function next() {
     if (!has(PD.gen, 'nextSpot')) {
-      toast('出題エンジンが読み込まれていません');
+      toast('出題の機能が読み込まれていません。ページを開き直してください。');
       return null;
     }
     if (!ctx.state) ctx.state = fallbackState();
@@ -583,11 +583,11 @@ PD.app = (function () {
     try {
       r = PD.gen.nextSpot(ctx.state, ctx.log, opts);
     } catch (e2) {
-      toast('出題を作れませんでした');
+      toast('出題を作れませんでした。もう一度試してください。');
       return null;
     }
     if (!r || !r.spot) {
-      toast('出題を作れませんでした');
+      toast('出題を作れませんでした。もう一度試してください。');
       return null;
     }
     if (committedToday === 0 && (!r.reason || r.reason === 'random')) r.reason = 'daily';
@@ -660,7 +660,7 @@ PD.app = (function () {
   function memoStart() {
     var api = memoApi();
     if (!has(api, 'loadState') || !has(api, 'todaySet')) {
-      toast('暗記レーンが読み込まれていません');
+      toast('暗記の機能が読み込まれていません。ページを開き直してください。');
       return;
     }
     var state = api.loadState();
@@ -734,7 +734,7 @@ PD.app = (function () {
   /** 開始画面へ（前回の選択を復元） */
   function estOpen() {
     var api = estApi();
-    if (!api) { toast('見積もりが読み込まれていません'); return; }
+    if (!api) { toast('見積もりの機能が読み込まれていません。ページを開き直してください。'); return; }
     ctx.est = { phase: 'setup', sel: api.loadRec().sel, items: [], idx: 0, results: [], shownAt: 0, result: null };
     go('est');
   }
@@ -742,7 +742,7 @@ PD.app = (function () {
   /** ホームの主ボタン用：前回選んだシチュエーション（記録がまだ無ければおまかせ）で開始画面を飛ばして始める */
   function estQuick() {
     var api = estApi();
-    if (!api) { toast('見積もりが読み込まれていません'); return; }
+    if (!api) { toast('見積もりの機能が読み込まれていません。ページを開き直してください。'); return; }
     var rec = api.loadRec();
     var any = Object.keys(rec.stats || {}).length > 0;
     estStart(any ? rec.sel : api.RANDOM_SEL);
@@ -767,7 +767,7 @@ PD.app = (function () {
    */
   function estStart(sel, filter) {
     var api = estApi();
-    if (!api) { toast('見積もりが読み込まれていません'); return; }
+    if (!api) { toast('見積もりの機能が読み込まれていません。ページを開き直してください。'); return; }
     var prev = ctx.est;
     var use = sel || (prev && prev.sel) || api.loadRec().sel;
     var f = (filter && (filter.cat || filter.bcls)) ? { cat: filter.cat || null, bcls: filter.bcls || null } : null;
@@ -780,7 +780,7 @@ PD.app = (function () {
       info = typeof api.buildSessionInfo === 'function' ? api.buildSessionInfo(arg) : { items: api.buildSession(use, api.SESSION_N), note: '' };
     } catch (e) { info = { items: [], note: '' }; }
     var items = info.items;
-    if (!items.length) { toast('出題を作れませんでした'); return; }
+    if (!items.length) { toast('出題を作れませんでした。もう一度試してください。'); return; }
     if (!f && rec.sel !== use) { rec.sel = use; api.saveRec(rec); }
     ctx.est = { phase: 'ask', sel: use, filter: f, note: info.note || '', items: items, idx: 0, results: [], shownAt: Date.now(), result: null };
     go('est');

@@ -65,9 +65,9 @@ function run(assert) {
   assert.strictEqual(stateOf(h0, 'f5'), 'locked');
   assert.strictEqual((h0.match(/data-state="open"/g) || []).length, 1, '開いている欄は1つ');
   assert.ok(/class="pd-btn pd-btn-primary pd-drill-commit" data-act="commit" disabled/.test(h0), '空の票ではコミット disabled');
-  assert.ok(h0.indexOf('未充足：') >= 0, '未充足の欄名を常時表示');
+  assert.ok(h0.indexOf('入力が足りない欄：') >= 0, '未充足の欄名を常時表示');
   sheet.SHEET_V1.forEach(function (f) {
-    assert.ok(h0.indexOf('未充足：') >= 0 && h0.indexOf(f.label) >= 0, '未充足に欄名 ' + f.label);
+    assert.ok(h0.indexOf('入力が足りない欄：') >= 0 && h0.indexOf(f.label) >= 0, '未充足に欄名 ' + f.label);
   });
   ['dry_high', 'dry_high_33', 'rainbow', 'A_lowkick_s'].forEach(function (bad) {
     assert.ok(h0.indexOf(bad) < 0, 'Drill DOM に出してはいけない文字列: ' + bad);
@@ -100,7 +100,7 @@ function run(assert) {
   var cf = ctxWith(vf);
   assert.ok(sheet.canCommit(cf.fields, vf, cf.spot).ok, 'モック値は canCommit ok');
   var hf = drill.html(cf);
-  assert.ok(/data-act="commit">コミット</.test(hf), 'コミット enabled（disabled 無し）');
+  assert.ok(/data-act="commit">確定する</.test(hf), 'コミット enabled（disabled 無し）');
   assert.ok(hf.indexOf('data-act="commit" disabled') < 0);
   ['f1', 'f2', 'f3', 'f4', 'f5'].forEach(function (fid) { assert.strictEqual(stateOf(hf, fid), 'passed'); });
   assert.ok(hf.indexOf('data-state="open"') < 0, '全充足なら open 無し');
@@ -174,7 +174,7 @@ function run(assert) {
   // ---- 未充足テキスト ----
   var mt = drill.missingText(cf.fields, sheet.emptyValues(), cf.spot);
   assert.strictEqual(mt.ok, false);
-  assert.ok(mt.text.indexOf('未充足：') === 0);
+  assert.ok(mt.text.indexOf('入力が足りない欄：') === 0);
   assert.strictEqual(drill.missingText(cf.fields, vf, cf.spot).ok, true);
 
   // ---- 出題なし ----

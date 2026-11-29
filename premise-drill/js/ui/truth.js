@@ -41,17 +41,17 @@ PD.ui.truth = (function () {
   };
   var SUIT_LABEL = { rainbow: 'レインボー', twotone: '2トーン', mono: 'モノ' };
   var FEAT_LABEL = { bdfd: 'BDFD', bdsd: 'BDSD', gut: 'ガット', oesd: 'オープンエンド' };
-  var MODE_LABEL = { drill: 'ドリル', speed: '速度', live: '実戦' };
+  var MODE_LABEL = { drill: 'ドリル', speed: 'スピード', live: '実戦' };
   var SCORE_IDS = ['procedure', 'sizeFold', 'drawProtect', 'action'];
   var SCORE_OPTIONS = { procedure: [0, 3], sizeFold: [0, 1, 2], drawProtect: [0, 2, 4], action: [0, 1] };
   var ERR_LABEL = {
-    NO_KEY: 'API キーが未設定',
-    BAD_KEY: 'API キーが無効（401）',
-    HTTP: 'API エラー',
-    NET: 'ネットワークエラー（file:// からは呼べないことがある）',
-    PARSE: '応答を読めなかった',
-    TRUNC: '応答が途中で切れた',
-    REFUSAL: '採点が拒否された'
+    NO_KEY: 'API キーが設定されていません',
+    BAD_KEY: 'API キーが使えません（401）。設定でキーを確かめてください',
+    HTTP: 'API でエラーが出ました。しばらくしてから、もう一度試してください',
+    NET: 'ネットワークにつながりませんでした。file:// で開いていると、呼び出せないことがあります',
+    PARSE: '応答を読み取れませんでした。もう一度試してください',
+    TRUNC: '応答が途中で切れました。もう一度試してください',
+    REFUSAL: '採点が断られました'
   };
   var SUM_TOL = 5;      // 自分のハンド fold/call/raise と3バケツ実測の合計 100±5
   var SIZE_TOL_2 = 5;   // ①と暗記値の差 ±5pt → サイズ2点候補
@@ -68,10 +68,10 @@ PD.ui.truth = (function () {
 
   // ---- アプリ判定（PD.localjudge）：BB の守りレンジ表が埋まっていれば Wizard 無しで①〜⑤を判定する ----
   var FIELD_LABEL = {
-    f1: '① サイズ→必要 fold%', f2: '② 自レンジ3バケツ%', f3: '③ trash の中でドロー持ち',
-    f4: '④ fold 組を弱い順に名指し', f5: '⑤ 自分のハンドはどこ'
+    f1: '① サイズに対する必要フォールド%', f2: '② 自分のレンジの3バケツ%', f3: '③ トラッシュの中でドローを持つハンド',
+    f4: '④ フォールドするハンドを弱い順にハンド名で挙げる', f5: '⑤ 自分のハンドはどこ'
   };
-  var POS_LABEL = { 'in': 'fold 組の中', edge: '境界', above: '上' };
+  var POS_LABEL = { 'in': 'フォールドするハンドの中', edge: '境界', above: 'フォールドするハンドの上' };
   /** 判定結果（画面内キャッシュ）。entry.local には stats を除いた写しを残す（ログに保存される） */
   function localVerdict(entry) {
     var s = sessionFor(entry);
@@ -143,6 +143,15 @@ PD.ui.truth = (function () {
     var b = (G && G.BASELINE_FOLD) ? G.BASELINE_FOLD[size] : undefined;
     return isNum(b) ? b : null;
   }
+  // 画面に出す名前（保存データの値は変えない）
+  var ACT_LABEL = { fold: 'フォールド', call: 'コール', raise: 'レイズ' };
+  var TEMPO_NAME = { slow: 'ゆっくり', normal: 'ふつう', speed: 'スピード' };
+  var ORDER_MARK = { f1: '①', f2: '②', f3: '③', f4: '④', f5: '⑤' };
+  function actWord(a, dflt) { return ACT_LABEL[a] || (a ? String(a) : (dflt === undefined ? '—' : dflt)); }
+  function orderText(order) {
+    return order.map(function (id) { return ORDER_MARK[id] || slotLabel(id); }).join('→');
+  }
+
   function slotLabel(id) {
     var S = dep('sheet', '../sheet');
     var f = S && S.EXTRA_FIELDS ? S.EXTRA_FIELDS[id] : null;
@@ -194,14 +203,14 @@ PD.ui.truth = (function () {
     var bf = W.url(spot, 'bbfacing', { betDecimals: dec });
     var bfOk = s.wizardBfacing === 'ok' || (bf.verified === true && s.wizardBfacing !== 'ng');
     var cbLink = {
-      node: 'cb', url: cb.url, verified: cb.verified === true, tag: '確認済',
-      label: 'Wizard で CB ノードを開く', note: cb.note || ''
+      node: 'cb', url: cb.url, verified: cb.verified === true, tag: '確認済み',
+      label: 'Wizard で Cベットの場面を開く', note: cb.note || ''
     };
     var bfLink = {
       node: 'bbfacing', url: bf.url, verified: bfOk,
-      tag: bfOk ? '確認済' : (s.wizardBfacing === 'ng' ? '要確認（ng 記録あり）' : '要確認'),
-      label: 'Wizard で BB 応答ノードを開く',
-      note: bfOk ? (bf.note || 'BB の応答ノードに直接着地する') : (bf.note || '')
+      tag: bfOk ? '確認済み' : (s.wizardBfacing === 'ng' ? '確認が必要（ng の記録あり）' : '確認が必要'),
+      label: 'Wizard で BB が応答する場面を開く',
+      note: bfOk ? (bf.note || 'BB が応答する場面が直接開きます。') : (bf.note || '')
     };
     return bfOk ? { main: bfLink, sub: cbLink } : { main: cbLink, sub: bfLink };
   }
@@ -246,22 +255,22 @@ PD.ui.truth = (function () {
     if (mode === 'speed' && (d.skip === true || !touchedTruth(d))) {
       return { ok: true, truth: { used: false }, msgs: [] };
     }
-    if (!inRange(d.rangeFoldPct, 0, 100)) msgs.push('レンジ全体の fold%（0〜100）');
+    if (!inRange(d.rangeFoldPct, 0, 100)) msgs.push('レンジ全体のフォールド%を、0〜100 で入れてください。');
     var trio = [d.heroFold, d.heroCall, d.heroRaise];
     if (!trio.every(function (v) { return inRange(v, 0, 100); })) {
-      msgs.push('自分のハンドの fold／call／raise%（各 0〜100）');
+      msgs.push('自分のハンドのフォールド・コール・レイズ%を、それぞれ 0〜100 で入れてください。');
     } else {
       var sum = trio[0] + trio[1] + trio[2];
-      if (Math.abs(sum - 100) > SUM_TOL) msgs.push('自分のハンドの合計が 100±' + SUM_TOL + ' でない（現在 ' + sum + '）');
+      if (Math.abs(sum - 100) > SUM_TOL) msgs.push('自分のハンドの合計が 100±' + SUM_TOL + ' に収まっていません（今は ' + sum + '）。');
     }
     var bc = bucketsCount(b);
-    if (bc > 0 && bc < 3) msgs.push('3バケツ実測は3つ全て入れるか空のままに');
+    if (bc > 0 && bc < 3) msgs.push('3バケツの実測は、3つすべて入れるか、空のままにしてください。');
     if (bc === 3) {
       if (![b.trash, b.hi, b.pairPlus].every(function (v) { return inRange(v, 0, 100); })) {
-        msgs.push('3バケツ実測は各 0〜100');
+        msgs.push('3バケツの実測は、それぞれ 0〜100 で入れてください。');
       } else {
         var bs = b.trash + b.hi + b.pairPlus;
-        if (Math.abs(bs - 100) > SUM_TOL) msgs.push('3バケツ実測の合計が 100±' + SUM_TOL + ' でない（現在 ' + bs + '）');
+        if (Math.abs(bs - 100) > SUM_TOL) msgs.push('3バケツの実測の合計が 100±' + SUM_TOL + ' に収まっていません（今は ' + bs + '）。');
       }
     }
     if (msgs.length) return { ok: false, truth: null, msgs: msgs };
@@ -346,7 +355,7 @@ PD.ui.truth = (function () {
   /** 真値の未充足メッセージ（触っていなければ空） */
   function truthMsg(t, mode) {
     var vt = validateTruth(t, mode);
-    return (!vt.ok && touchedTruth(t)) ? ('未充足：' + vt.msgs.join('／')) : '';
+    return (!vt.ok && touchedTruth(t)) ? ('入力を直してください。' + vt.msgs.join('')) : '';
   }
   /** 自己採点4項目の○候補と説明文。cand が null なら機械的候補なし */
   function candidates(entry) {
@@ -354,43 +363,42 @@ PD.ui.truth = (function () {
     var text;
     var sc = sizeCandidate(entry);
     var td = truthDiff(entry);
-    if (sc.cand === null) text = (sc.base === null ? '暗記値の無いサイズ（候補なし）' : '①が未記入（候補なし）');
+    if (sc.cand === null) text = (sc.base === null ? '暗記値が無いサイズです（候補なし）' : '①が未記入です（候補なし）');
     else text = '○候補 ' + sc.cand + ' 点：①=' + sc.foldPct + '%、暗記値 ' + sc.base + '% との差 ' + sc.diff + 'pt';
-    text += '／真値との差 ' + (td === null ? '—（真値未入力）' : signed(td) + ' pt') + '（参考）';
+    text += '。正解との差：' + (td === null ? '—（正解が未入力）' : signed(td) + ' pt') + '（参考）';
     out.sizeFold = { cand: sc.cand, text: text };
     var ac = actionCandidate(entry);
     var t = (entry && entry.truth) || {};
     var lv = localVerdict(entry);
     var lvOk = !!(lv && lv.available);
     if (ac.cand !== null) {
-      text = '○候補 ' + ac.cand + ' 点：⑤=' + (ac.action || '未記入') + '、真値 fold ' + t.heroFold + '% → ' + ac.truthAct;
+      text = '○候補 ' + ac.cand + ' 点：⑤=' + actWord(ac.action, '未記入') + '。正解ではフォールドが ' + t.heroFold + '% なので、答えは' + actWord(ac.truthAct) + 'です。';
     } else if (lvOk && lv.f5 && lv.f5.predicted) {
       ac = { cand: lv.f5.ok ? 1 : 0 };
-      text = '○候補 ' + ac.cand + ' 点：⑤=' + ((lv.f5.got && lv.f5.got.action) || '未記入') + '、アプリ予測 ' + (lv.f5.predicted.action || '—') +
-        '（Wizard を見たらそちらを優先）';
+      text = '○候補 ' + ac.cand + ' 点：⑤=' + actWord(lv.f5.got && lv.f5.got.action, '未記入') + '。アプリの予測は' + actWord(lv.f5.predicted.action) + 'です（Wizard を見たら、そちらを優先します）。';
     } else {
-      text = '真値（自分のハンド fold%）を入れると候補が出る';
+      text = '正解（自分のハンドのフォールド%）を入れると、候補が出ます。';
     }
     out.action = { cand: ac.cand, text: text };
     var c = (entry && entry.commit) || {};
-    var order = (Array.isArray(c.order) && c.order.length) ? c.order.join('→') : '未記録';
-    out.procedure = { cand: null, text: '機械的な候補なし。入力順 ' + order + ' を見て本人が判定' };
+    var order = (Array.isArray(c.order) && c.order.length) ? orderText(c.order) : '未記録';
+    out.procedure = { cand: null, text: '自動の判定はありません。入力順 ' + order + ' を見て、自分で判定してください。' };
     if (lvOk && lv.summary && lv.summary.score && isNum(lv.summary.score.draw_protect) && lv.f3) {
       var f3 = lv.f3;
       var ranksNg = (f3.missingRanks && f3.missingRanks.length) || (f3.extraRanks && f3.extraRanks.length);
       var sd = (f3.got && isNum(f3.got.shiftPct) && f3.expect && isNum(f3.expect.shiftPct)) ? Math.abs(f3.got.shiftPct - f3.expect.shiftPct) : null;
-      out.drawProtect = { cand: lv.summary.score.draw_protect, text: '○候補 ' + lv.summary.score.draw_protect + ' 点：③のランク' +
-        (ranksNg ? '不一致' : '一致') + '／移る量の差 ' + (sd === null ? '—' : sd + 'pt') + '（④の縮め方は本人が判定）' };
+      out.drawProtect = { cand: lv.summary.score.draw_protect, text: '○候補 ' + lv.summary.score.draw_protect + ' 点：③のランクは' +
+        (ranksNg ? '合っていません' : '合っています') + '。移る量の差は ' + (sd === null ? '—' : sd + 'pt') + ' です（④の縮め方は、自分で判定してください）。' };
     } else {
-      out.drawProtect = { cand: null, text: '機械的な候補なし。③のランク列挙と④の縮め方を見て本人が判定' };
+      out.drawProtect = { cand: null, text: '自動の判定はありません。③のランクの挙げ方と④での縮め方を見て、自分で判定してください。' };
     }
     return out;
   }
   /** 下部バーの文言と保存可否 */
   function saveBarState(entry, mode, s) {
-    if (s && s.saved) return { text: '上のカードを確認して保存', ok: true, disabled: true };
+    if (s && s.saved) return { text: '上のカードを確認してから、保存してください。', ok: true, disabled: true };
     var v = validateSave(entry, mode);
-    return { text: v.ok ? '保存できる' : '未入力：' + v.missing.join('・'), ok: v.ok, disabled: !v.ok };
+    return { text: v.ok ? '保存できます。' : '未入力：' + v.missing.join('・'), ok: v.ok, disabled: !v.ok };
   }
 
   // ---- 事後検算の注記（採点には使わない）----
@@ -406,9 +414,9 @@ PD.ui.truth = (function () {
     var miss = Array.isArray(pc.drawRanksMissing) ? pc.drawRanksMissing : [];
     var extra = Array.isArray(pc.drawRanksExtra) ? pc.drawRanksExtra : [];
     if (miss.length) {
-      notes.push({ kind: 'draw', text: '③で挙げなかったストレートドローのランク：' + miss.join('・') + (f3.noDraw === true ? '（「ドロー無し」と宣言していた）' : '') });
+      notes.push({ kind: 'draw', text: '③で挙げなかったストレートドローのランク：' + miss.join('・') + (f3.noDraw === true ? '（「ドロー無し」を選んでいました）' : '') });
     }
-    if (extra.length) notes.push({ kind: 'draw', text: '③で挙げたがボードに無いランク：' + extra.join('・') });
+    if (extra.length) notes.push({ kind: 'draw', text: '③で挙げたが、ボードに無いランク：' + extra.join('・') });
     var mm = Array.isArray(pc.heroFeatMismatch) ? pc.heroFeatMismatch : [];
     if (mm.length) {
       var parts = mm.map(function (k) {
@@ -418,12 +426,12 @@ PD.ui.truth = (function () {
       notes.push({ kind: 'hero', text: '⑤の2枚チェックと実際の差：' + parts.join('、') });
     }
     if (pc.rankOrder === true) {
-      notes.push({ kind: 'rank', text: '④の fold 組がランク順（単調）の並びになっている。ドロー性で順位が入れ替わっていないか確認' });
+      notes.push({ kind: 'rank', text: '④のフォールドするハンドが、ランク順（高い順か低い順）の並びになっています。ドローの有無で順位が入れ替わっていないか、確かめてください。' });
     }
     var i3 = order.lastIndexOf('f3');
     var i4 = order.lastIndexOf('f4');
     var f4First = (i3 >= 0 && i4 >= 0 && i4 < i3) || (isNum(ft.f3) && isNum(ft.f4) && ft.f4 < ft.f3);
-    if (f4First) notes.push({ kind: 'order', text: '④が③より先に完了している → 規則違い（rule）の候補' });
+    if (f4First) notes.push({ kind: 'order', text: '④が③より先に完了しています。外し方の型の「決まり違い」の候補です。' });
     if (isNum(ft.f1)) {
       var others = 0;
       var last = true;
@@ -432,7 +440,7 @@ PD.ui.truth = (function () {
         others++;
         if (ft[k] > ft.f1) { last = false; break; }
       }
-      if (others > 0 && last) notes.push({ kind: 'order', text: '①が最後に完了している → 定石忘れ（baseline）の候補' });
+      if (others > 0 && last) notes.push({ kind: 'order', text: '①が最後に完了しています。外し方の型の「定石忘れ」の候補です。' });
     }
     return notes;
   }
@@ -466,7 +474,7 @@ PD.ui.truth = (function () {
     var missing = [];
     var vt = validateTruth(entry.truth, mode);
     // アプリ判定があれば Wizard の真値は任意（触りかけなら整えてもらう）
-    if (!vt.ok && (!localAvailable(entry) || touchedTruth(entry.truth))) missing.push('真値');
+    if (!vt.ok && (!localAvailable(entry) || touchedTruth(entry.truth))) missing.push('正解');
     var ss = entry.selfScore || {};
     var n = SCORE_IDS.filter(function (k) { return isNum(ss[k]); }).length;
     if (mode === 'speed') {
@@ -474,7 +482,7 @@ PD.ui.truth = (function () {
     } else if (n < SCORE_IDS.length) {
       missing.push('自己採点（残り ' + (SCORE_IDS.length - n) + ' 項目）');
     }
-    if (!entry.gap || gapIds().indexOf(entry.gap) < 0) missing.push('ズレの型');
+    if (!entry.gap || gapIds().indexOf(entry.gap) < 0) missing.push('外し方の型');
     return { ok: missing.length === 0, missing: missing };
   }
   function finalize(entry, mode) {
@@ -494,24 +502,24 @@ PD.ui.truth = (function () {
     var blocks = [];
     if (res.added) {
       blocks.push('<h2>欄が増えました</h2><p class="pd-truth-outcome-slot">' + esc(slotLabel(res.added.id)) + '</p>' +
-        '<p class="pd-small">次回の Drill から必須。由来：' + esc(gapLabel(res.added.gap)) + ' × ' + esc(fam) + '</p>');
+        '<p class="pd-small">次回の出題から、この欄が必須になります。きっかけ：' + esc(gapLabel(res.added.gap)) + ' × ' + esc(fam) + '</p>');
     }
     if (res.pending) {
       blocks.push('<h2>提案待ち</h2><p class="pd-truth-outcome-slot">' + esc(slotLabel(res.pending.id)) + '</p>' +
-        '<p class="pd-small pd-mute">有効な追加欄が既に2つあるため表示だけ（設定で入れ替え可）。</p>');
+        '<p class="pd-small pd-mute">有効な追加欄がすでに2つあるため、今は表示だけです。設定で入れ替えられます。</p>');
     }
     var promoted = (Array.isArray(res.promotedAll) && res.promotedAll.length) ? res.promotedAll : (res.promoted ? [res.promoted] : []);
     if (promoted.length) {
-      blocks.push('<h2>提案待ちから昇格</h2><p class="pd-truth-outcome-slot">' +
-        promoted.map(function (p) { return esc(slotLabel(p && p.id)); }).join('、') + '</p><p class="pd-small pd-mute">次回の Drill から必須。</p>');
+      blocks.push('<h2>提案待ちから追加</h2><p class="pd-truth-outcome-slot">' +
+        promoted.map(function (p) { return esc(slotLabel(p && p.id)); }).join('、') + '</p><p class="pd-small pd-mute">次回の出題から必須です。</p>');
     }
     if (Array.isArray(res.retired) && res.retired.length) {
-      blocks.push('<h2>欄が退役</h2><p class="pd-truth-outcome-slot">' +
-        res.retired.map(function (id) { return esc(slotLabel(id)); }).join('、') + '</p><p class="pd-small pd-mute">由来の型×族が全て晴れた。</p>');
+      blocks.push('<h2>欄が外れました</h2><p class="pd-truth-outcome-slot">' +
+        res.retired.map(function (id) { return esc(slotLabel(id)); }).join('、') + '</p><p class="pd-small pd-mute">きっかけになった型×ボードの種類で、連続して正解したため、この欄は外れました。</p>');
     }
     if (!blocks.length) return '';
     return '<article class="pd-card pd-truth-outcome" data-role="outcome">' + blocks.join('') +
-      '<button type="button" class="pd-btn pd-btn-primary pd-btn-block" data-act="confirm">保存してホームへ</button></article>';
+      '<button type="button" class="pd-btn pd-btn-primary pd-btn-block" data-act="confirm">保存してホームに戻る</button></article>';
   }
 
   // ---- HTML ----
@@ -522,29 +530,29 @@ PD.ui.truth = (function () {
     var text = (S && typeof S.toText === 'function') ? S.toText(entry.sheet, ctx.fields) : '';
     var fam = familyLabel(sp);
     var meta = [];
-    if (entry.tempo) meta.push('テンポ ' + entry.tempo);
+    if (entry.tempo) meta.push('テンポ ' + (TEMPO_NAME[entry.tempo] || entry.tempo));
     if (isNum(c.elapsedMs)) meta.push('所要 ' + Math.round(c.elapsedMs / 1000) + '秒');
     if (isNum(c.confidence)) meta.push('確信度 ' + c.confidence + '%');
     meta.push('ヒント ' + ((entry.hints && entry.hints.length) || 0) + '回');
-    if (Array.isArray(c.order) && c.order.length) meta.push('入力順 ' + c.order.join('→'));
+    if (Array.isArray(c.order) && c.order.length) meta.push('入力順 ' + orderText(c.order));
     if (c.timedOut === true) meta.push('タイムアップ');
-    if (c.incomplete === true) meta.push('未完');
+    if (c.incomplete === true) meta.push('未完了');
     return '<article class="pd-card pd-truth-seal" data-role="seal">' +
-      '<div class="pd-truth-seal-top"><span class="pd-truth-sealtag">封印済み</span>' +
+      '<div class="pd-truth-seal-top"><span class="pd-truth-sealtag">確定済み</span>' +
         '<span class="pd-small pd-mute">' + esc(MODE_LABEL[entry.mode] || entry.mode || 'ドリル') + '</span></div>' +
       '<h2 class="pd-truth-cls" data-role="cls">' + esc(clsLabel(sp)) + '</h2>' +
-      (fam ? '<p class="pd-truth-family pd-small pd-mute">族：' + esc(fam) + '</p>' : '') +
-      '<p class="pd-truth-spotline"><span class="pd-mono">' + esc(sp.board) + '</span>／CB ' + esc(fmt(sp.size)) + '%（' +
-        esc(fmt(sp.bet)) + 'bb into ' + esc(fmt(sp.pot)) + 'bb）／Hero <span class="pd-mono">' + esc(sp.hero) + '</span></p>' +
+      (fam ? '<p class="pd-truth-family pd-small pd-mute">ボードの種類：' + esc(fam) + '</p>' : '') +
+      '<p class="pd-truth-spotline"><span class="pd-mono">' + esc(sp.board) + '</span>／Cベット ' + esc(fmt(sp.size)) + '%（ポット ' + esc(fmt(sp.pot)) + 'bb に対して ' +
+        esc(fmt(sp.bet)) + 'bb）／自分のハンド <span class="pd-mono">' + esc(sp.hero) + '</span></p>' +
       '<p class="pd-small pd-mute pd-truth-meta">' + esc(meta.join('・')) + '</p>' +
-      '<details class="pd-truth-sheet"><summary>票を見る（読み取り専用）</summary>' +
+      '<details class="pd-truth-sheet"><summary>前提票を見る（読み取り専用）</summary>' +
         '<pre class="pd-truth-pre pd-mono">' + esc(text) + '</pre></details>' +
       '</article>';
   }
 
   function linkHtml(link, isMain) {
     if (!link) return '';
-    if (!link.url) return '<p class="pd-truth-warn">' + esc(link.note || 'Wizard リンクを作れない') + '</p>';
+    if (!link.url) return '<p class="pd-truth-warn">' + esc(link.note || 'Wizard のリンクを作れませんでした。') + '</p>';
     var cls = isMain ? 'pd-btn pd-btn-truth pd-btn-block pd-truth-link' : 'pd-btn pd-btn-ghost pd-btn-block pd-truth-link pd-truth-link-sub';
     return '<a class="' + cls + '" data-wizard="' + (isMain ? 'main' : 'sub') + '" data-node="' + esc(link.node) + '" href="' + esc(link.url) +
       '" target="_blank" rel="noopener"><span>' + (isMain ? '' : '副：') + esc(link.label) + '</span>' +
@@ -555,17 +563,17 @@ PD.ui.truth = (function () {
   function manualHtml(spot) {
     var board = spot && spot.board ? String(spot.board) : '';
     var size = spot && isNum(spot.size) ? spot.size : '';
-    return '<details class="pd-truth-manual"><summary>リンクで着地しない時（手動で3タップ）</summary>' +
-      '<p class="pd-small pd-mute">Wizard に<strong>未ログイン</strong>だとログイン画面に飛んでボード等が消える。先に Wizard へログインしてからリンクを開く。それでも駄目なら：</p>' +
-      '<ol class="pd-small"><li>Wizard の Cash 6max 100bb で <strong>BTN 2.5bb open → BB call</strong> を選ぶ</li>' +
-      '<li>SELECT BOARD に <code class="pd-mono">' + esc(board) + '</code> を入れる' +
+    return '<details class="pd-truth-manual"><summary>リンクで開けないとき（手動で3タップ）</summary>' +
+      '<p class="pd-small pd-mute">Wizard に<strong>ログインしていない</strong>と、ログイン画面に移って、ボードなどの指定が消えます。先に Wizard にログインしてから、リンクを開いてください。それでも開けないときは、次の手順で開きます。</p>' +
+      '<ol class="pd-small"><li>Wizard の Cash 6max 100bb で、<strong>BTN 2.5bb オープン、BB コール</strong>の場面を選びます。</li>' +
+      '<li>SELECT BOARD に <code class="pd-mono">' + esc(board) + '</code> を入れます。' +
       '<button type="button" class="pd-btn pd-btn-ghost pd-truth-copy" data-copy="' + esc(board) + '">ボードをコピー</button></li>' +
-      '<li>BB x → BTN の <strong>' + esc(size) + '%</strong> をタップ → BB の応答（Call／Raise／Fold の %）を読む</li></ol></details>';
+      '<li>BB のチェックのあと、BTN の <strong>' + esc(size) + '%</strong> をタップします。BB の応答（コール・レイズ・フォールドの %）を読みます。</li></ol></details>';
   }
   function pctText(v) { return isNum(v) ? v + '%' : '—'; }
   function bucketsText(b) {
     b = b || {};
-    return 'trash ' + pctText(b.trash) + '／ハイ ' + pctText(b.hi) + '／ペア以上 ' + pctText(b.pairPlus);
+    return 'トラッシュ ' + pctText(b.trash) + '／ハイ ' + pctText(b.hi) + '／ペア以上 ' + pctText(b.pairPlus);
   }
   function ranksText(arr, noDraw) {
     if (noDraw) return 'ドロー無し';
@@ -591,11 +599,11 @@ PD.ui.truth = (function () {
     var v = localVerdict(entry);
     var head = '<article class="pd-card pd-truth-local" data-role="local">';
     if (!v) {
-      return head + '<h2>アプリ判定</h2><p class="pd-small pd-mute">判定モジュールが読み込まれていない。下の Wizard で真値を見る。</p></article>';
+      return head + '<h2>アプリ判定</h2><p class="pd-small pd-mute">判定の機能が読み込まれていません。下の Wizard で正解を見てください。</p></article>';
     }
     if (!v.available) {
       return head + '<h2>アプリ判定</h2>' +
-        '<p class="pd-small">BB の守りレンジ表（13×13）が未入力。設定で埋めると、Wizard を開かずにここで①〜⑤を判定できる。</p>' +
+        '<p class="pd-small">BB の守りレンジ表（13×13）が入力されていません。設定で埋めると、Wizard を開かずに、ここで①〜⑤を判定できます。</p>' +
         '<button type="button" class="pd-btn pd-btn-primary" data-go="settings">設定でレンジ表を埋める</button></article>';
     }
     var f1 = v.f1 || {}, f2 = v.f2 || {}, f3 = v.f3 || {}, f4 = v.f4 || {}, f5 = v.f5 || {};
@@ -608,21 +616,21 @@ PD.ui.truth = (function () {
     if (Array.isArray(f4.invalid) && f4.invalid.length) {
       f4note.push(f4.invalid.map(function (x) { return x.hand + '（' + x.why + '）'; }).join('、'));
     }
-    if (f4.orderOk === false) f4note.push('並びが弱い順になっていない');
+    if (f4.orderOk === false) f4note.push('並びが弱い順になっていません');
     var rows =
-      localRow('f1', f1.ok, pctText(f1.got), pctText(f1.expect) + (isNum(f1.pureAlpha) ? '（純α ' + f1.pureAlpha + '%）' : '')) +
+      localRow('f1', f1.ok, pctText(f1.got), pctText(f1.expect) + (isNum(f1.pureAlpha) ? '（計算上の α ' + f1.pureAlpha + '%）' : '')) +
       localRow('f2', f2.ok, bucketsText(f2.got), bucketsText(f2.expect)) +
       localRow('f3', f3.ok, ranksText(f3got.ranks, f3got.noDraw) + '／移る量 ' + pctText(f3got.shiftPct),
         ranksText(f3exp.ranks, false) + '／移る量 ' + pctText(f3exp.shiftPct), f3note.join('／')) +
-      localRow('f4', f4.ok, '純air ' + pctText(f4got.pureAirPct) + '／' + enoughText(f4got.enough),
-        '純air ' + pctText(f4exp.pureAir) + '／' + enoughText(f4exp.enough), f4note.join('／')) +
-      localRow('f5', f5.ok, (POS_LABEL[f5got.position] || '—') + '／' + (f5got.action || '—'),
-        '予測：' + (POS_LABEL[pred.position] || '—') + '／' + (pred.action || '—') +
+      localRow('f4', f4.ok, 'エアー ' + pctText(f4got.pureAirPct) + '／' + enoughText(f4got.enough),
+        'エアー ' + pctText(f4exp.pureAir) + '／' + enoughText(f4exp.enough), f4note.join('／')) +
+      localRow('f5', f5.ok, (POS_LABEL[f5got.position] || '—') + '・' + actWord(f5got.action),
+        '予測：' + (POS_LABEL[pred.position] || '—') + '・' + actWord(pred.action) +
         (isNum(pred.percentile) ? '（レンジの弱い方から ' + pred.percentile + '% 地点）' : ''),
-        '⑤は仮の序列からの予測。GTO の真値ではない');
+        '⑤は仮の序列からの予測です。GTO の正解ではありません。');
     var okN = (v.summary && isNum(v.summary.okCount)) ? v.summary.okCount : 0;
     return head + '<h2>アプリ判定 <span class="pd-truth-total">' + okN + '/5</span></h2>' +
-      '<p class="pd-small pd-mute">BB の守りレンジ表とボードから機械的に計算。必要 fold% は暗記値 ' + esc(fmt(v.required)) + '%。①〜④は厳密、⑤は予測。</p>' +
+      '<p class="pd-small pd-mute">BB の守りレンジ表とボードから、自動で計算しています。必要フォールド% は暗記値の ' + esc(fmt(v.required)) + '% です。①〜④は厳密で、⑤は予測です。</p>' +
       '<ul class="pd-truth-local-rows">' + rows + '</ul></article>';
   }
 
@@ -630,11 +638,11 @@ PD.ui.truth = (function () {
     var links = wizardLinks(entry.spot, ctx.state && ctx.state.settings);
     var inner = linkHtml(links.main, true) + linkHtml(links.sub, false) + manualHtml(entry.spot);
     if (!localAvailable(entry)) {
-      return '<article class="pd-card pd-truth-wizard" data-role="wizard"><h2>真値を見る</h2>' +
-        '<p class="pd-small pd-mute">Wizard で BB の応答を見て、見た数字を下に申告する。</p>' + inner + '</article>';
+      return '<article class="pd-card pd-truth-wizard" data-role="wizard"><h2>正解（Wizard の値）を見る</h2>' +
+        '<p class="pd-small pd-mute">Wizard で BB の応答を見て、見た数字を下に入れてください。</p>' + inner + '</article>';
     }
     return '<article class="pd-card pd-truth-wizard" data-role="wizard"><details class="pd-truth-opt"><summary>Wizard で検算する（任意）</summary>' +
-      '<p class="pd-small pd-mute">アプリ判定で足りる日は開かなくていい。開いたら下の「見た数字」に入れると、⑤の採点は Wizard の値を優先する。</p>' +
+      '<p class="pd-small pd-mute">アプリ判定で足りる日は、開かなくても構いません。開いたときは、下の「見た数字」に入れてください。⑤の採点は、Wizard の値を優先します。</p>' +
       inner + '</details></article>';
   }
 
@@ -650,18 +658,18 @@ PD.ui.truth = (function () {
     var optional = !speed && localAvailable(entry);
     var open = optional && touchedTruth(t);
     return '<article class="pd-card pd-truth-values" data-role="truth"' + (optional ? ' data-optional="1"' : '') + '>' +
-      (optional ? '<details class="pd-truth-opt"' + (open ? ' open' : '') + '><summary>Wizard で見た数字を入れる（任意）</summary>' : '<h2>見た数字を申告</h2>') +
-      '<p class="pd-small pd-mute">本人の自己申告だけを使う（ログにのみ保存）。' + (speed ? '速度モードはスキップ可。' : (optional ? 'アプリ判定があるので任意。' : '保存には必須。')) + '</p>' +
-      (speed ? '<label class="pd-truth-skip"><input type="checkbox" name="skip"' + (t.skip ? ' checked' : '') + '> 真値をスキップ</label>' : '') +
+      (optional ? '<details class="pd-truth-opt"' + (open ? ' open' : '') + '><summary>Wizard で見た数字を入れる（任意）</summary>' : '<h2>見た数字を入れる</h2>') +
+      '<p class="pd-small pd-mute">入れた数字だけを使います（記録にだけ保存されます）。' + (speed ? 'スピードの出題では、飛ばせます。' : (optional ? 'アプリ判定があるので、任意です。' : '保存には必要です。')) + '</p>' +
+      (speed ? '<label class="pd-truth-skip"><input type="checkbox" name="skip"' + (t.skip ? ' checked' : '') + '> 正解を飛ばす</label>' : '') +
       '<div class="pd-truth-inputs"' + (speed && t.skip ? ' data-off="1"' : '') + '>' +
-      '<label class="pd-truth-lab">レンジ全体の fold%' + numInput('rangeFoldPct', t.rangeFoldPct) + '</label>' +
+      '<label class="pd-truth-lab">レンジ全体のフォールド%' + numInput('rangeFoldPct', t.rangeFoldPct) + '</label>' +
       '<div class="pd-truth-trio">' +
-        '<label>自分のハンド fold%' + numInput('heroFold', t.heroFold) + '</label>' +
-        '<label>call%' + numInput('heroCall', t.heroCall) + '</label>' +
-        '<label>raise%' + numInput('heroRaise', t.heroRaise) + '</label></div>' +
+        '<label>自分のハンドのフォールド%' + numInput('heroFold', t.heroFold) + '</label>' +
+        '<label>コール%' + numInput('heroCall', t.heroCall) + '</label>' +
+        '<label>レイズ%' + numInput('heroRaise', t.heroRaise) + '</label></div>' +
       '<p class="pd-small pd-mute pd-truth-sum' + (hs.ng ? ' pd-truth-sum-ng' : '') + '" data-role="hero-sum">' + esc(hs.text) + '</p>' +
-      '<details class="pd-truth-opt"><summary>任意：3バケツ実測（本人が読み替え）</summary><div class="pd-truth-trio">' +
-        '<label>trash%' + numInput('b_trash', b.trash) + '</label>' +
+      '<details class="pd-truth-opt"><summary>任意：3バケツの実測（自分で読み替えた値）</summary><div class="pd-truth-trio">' +
+        '<label>トラッシュ%' + numInput('b_trash', b.trash) + '</label>' +
         '<label>ハイカード%' + numInput('b_hi', b.hi) + '</label>' +
         '<label>ペア以上%' + numInput('b_pairPlus', b.pairPlus) + '</label></div></details>' +
       '<label class="pd-truth-lab">メモ（任意）<textarea class="pd-input" name="note" rows="2">' + esc(t.note) + '</textarea></label>' +
@@ -674,9 +682,9 @@ PD.ui.truth = (function () {
     var notes = postNotes(entry);
     var items = notes.length
       ? notes.map(function (n) { return '<li data-kind="' + esc(n.kind) + '">' + esc(n.text) + '</li>'; }).join('')
-      : '<li data-kind="ok">差分なし（③のランク・⑤の2枚チェック・④の並び・入力順に注記なし）</li>';
-    return '<article class="pd-card pd-truth-post" data-role="post"><h2>事後検算</h2>' +
-      '<p class="pd-small pd-mute">ボードとハンドから機械的に照合する。採点には使わない。</p><ul>' + items + '</ul></article>';
+      : '<li data-kind="ok">差はありません（③のランク、⑤の2枚チェック、④の並び、入力順に、気になる点はありません）</li>';
+    return '<article class="pd-card pd-truth-post" data-role="post"><h2>あとで確かめる</h2>' +
+      '<p class="pd-small pd-mute">ボードとハンドから、自動で照らし合わせています。採点には使いません。</p><ul>' + items + '</ul></article>';
   }
 
   function selfHtml(entry) {
@@ -701,7 +709,7 @@ PD.ui.truth = (function () {
     }).join('');
     return '<article class="pd-card pd-truth-self" data-role="self"><h2>自己採点 <span class="pd-truth-total" data-role="self-total">' +
       esc((total === null ? '—' : total) + '/10') + '</span></h2>' +
-      '<p class="pd-small pd-mute">基準は暗記値。○候補は提示のみ（確定は本人）。真値との差は参考表示。</p>' + rows + '</article>';
+      '<p class="pd-small pd-mute">基準は暗記値です。○候補は目安で、最後は自分で決めてください。正解との差は参考です。</p>' + rows + '</article>';
   }
 
   function claudeInner(entry, ctx) {
@@ -711,8 +719,8 @@ PD.ui.truth = (function () {
     var model = (store && typeof store.getModel === 'function') ? store.getModel() : '';
     var head = '<h2>Claude 採点 <span class="pd-small pd-mute">任意</span></h2>';
     if (st === 'nokey') {
-      return head + '<p class="pd-small" data-role="claude-nokey">API キーが未設定。設定でキーを保存すると Claude 採点（任意）が使える。キー無しでも自己採点だけで保存できる。</p>' +
-        '<button type="button" class="pd-btn pd-btn-ghost" data-go="settings">設定へ</button>';
+      return head + '<p class="pd-small" data-role="claude-nokey">API キーが設定されていません。設定でキーを保存すると、Claude の採点（任意）が使えます。キーが無くても、自己採点だけで保存できます。</p>' +
+        '<button type="button" class="pd-btn pd-btn-ghost" data-go="settings">設定を開く</button>';
     }
     if (st === 'loading') {
       return head + '<p class="pd-truth-claude-busy" aria-busy="true">採点中…（' + esc(model) + '）</p>';
@@ -722,7 +730,7 @@ PD.ui.truth = (function () {
       var label = ERR_LABEL[e.code] || ('エラー ' + (e.code || ''));
       if (e.code === 'HTTP' && e.status) label += '（HTTP ' + e.status + '）';
       return head + '<p class="pd-truth-claude-err" data-code="' + esc(e.code || '') + '">' + esc(label) + '</p>' +
-        '<button type="button" class="pd-btn" data-act="judge">再試行</button>';
+        '<button type="button" class="pd-btn" data-act="judge">もう一度試す</button>';
     }
     if (st === 'done' && entry.claude) {
       var c = entry.claude;
@@ -734,12 +742,12 @@ PD.ui.truth = (function () {
         '<p class="pd-truth-verdict">' + esc(c.verdict) + '</p>' +
         '<dl><dt>良い</dt><dd>' + esc(c.good) + '</dd><dt>ズレ</dt><dd>' + esc(c.miss) + '</dd>' +
         '<dt>次回</dt><dd>' + esc(c.fix_one_line) + '</dd>' +
-        '<dt>型</dt><dd>' + esc(gapLabel(c.gap_type)) + (c.gap_reason ? '：' + esc(c.gap_reason) : '') + '</dd></dl>' +
-        '<p class="pd-small pd-mute">境界ハンドの名指し：' + (c.boundary_hand_named ? '有' : '無') +
-        '／相手レンジ：' + (c.villain_range_used ? '根拠に使っている' : '不使用') + (c.model ? '／' + esc(c.model) : '') + '</p>' +
+        '<dt>外し方の型</dt><dd>' + esc(gapLabel(c.gap_type)) + (c.gap_reason ? '：' + esc(c.gap_reason) : '') + '</dd></dl>' +
+        '<p class="pd-small pd-mute">境界のハンドをハンド名で挙げたか：' + (c.boundary_hand_named ? '有' : '無') +
+        '／相手のレンジ：' + (c.villain_range_used ? '根拠に使っている' : '使っていない') + (c.model ? '／' + esc(c.model) : '') + '</p>' +
         '<button type="button" class="pd-btn pd-btn-ghost" data-act="judge">もう一度</button>';
     }
-    return head + '<p class="pd-small pd-mute">真値と自己採点を入れてから頼むと精度が上がる。モデル：' + esc(model) + '</p>' +
+    return head + '<p class="pd-small pd-mute">正解と自己採点を入れてから頼むと、精度が上がります。モデル：' + esc(model) + '</p>' +
       '<button type="button" class="pd-btn pd-btn-block" data-act="judge">Claude に採点を頼む</button>';
   }
 
@@ -748,16 +756,16 @@ PD.ui.truth = (function () {
     var st = selfTotal(entry.selfScore);
     var cs = claudeScore(entry);
     var used = entry.scoreUsed === 'claude' ? 'claude' : 'self';
-    return '<article class="pd-card pd-truth-branch" data-role="branch-card"><h2>採点が ' + Math.abs(st - cs) + ' 点離れている</h2>' +
-      '<p class="pd-small pd-mute">どちらを弱点マップと安定判定に使うか選ぶ。両方とも保存される。</p>' +
+    return '<article class="pd-card pd-truth-branch" data-role="branch-card"><h2>自己採点と Claude の採点が ' + Math.abs(st - cs) + ' 点離れています</h2>' +
+      '<p class="pd-small pd-mute">どちらを弱点マップと安定判定に使うか、選んでください。両方とも保存されます。</p>' +
       '<label><input type="radio" name="scoreUsed" value="self"' + (used === 'self' ? ' checked' : '') + '> 自己採点 ' + st + ' 点</label>' +
       '<label><input type="radio" name="scoreUsed" value="claude"' + (used === 'claude' ? ' checked' : '') + '> Claude ' + cs + ' 点</label></article>';
   }
 
   function srcText(d) {
-    if (d.source === 'claude') return '初期値：Claude の型（' + gapLabel(d.gap) + '）。確定は本人';
-    if (d.source === 'hint') return '初期値：手がかりから（' + gapLabel(d.gap) + '）。確定は本人';
-    return '初期値：ズレなし（手がかり無し）。確定は本人';
+    if (d.source === 'claude') return 'Claude が選んだ型（' + gapLabel(d.gap) + '）が、最初に選ばれています。自分で選び直せます。';
+    if (d.source === 'hint') return '手がかりから選んだ型（' + gapLabel(d.gap) + '）が、最初に選ばれています。自分で選び直せます。';
+    return '最初は「ズレなし」が選ばれています（手がかりがありません）。自分で選び直せます。';
   }
   function reasonsHtml(reasons) {
     if (!reasons || !reasons.length) return '';
@@ -776,9 +784,9 @@ PD.ui.truth = (function () {
       var on = entry.gap === g.id;
       return '<button type="button" class="pd-chip' + (on ? ' on' : '') + '" data-gap="' + esc(g.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(g.label) + '</button>';
     }).join('');
-    return '<article class="pd-card pd-truth-gap" data-role="gap"><h2>ズレの型</h2>' +
-      '<p class="pd-small pd-mute" data-role="gap-src">' + esc(s.gapTouched ? ('本人が確定：' + gapLabel(entry.gap)) : srcText(d)) + '</p>' +
-      '<div class="pd-truth-gapchips" role="group" aria-label="ズレの型">' + chips + '</div>' +
+    return '<article class="pd-card pd-truth-gap" data-role="gap"><h2>外し方の型</h2>' +
+      '<p class="pd-small pd-mute" data-role="gap-src">' + esc(s.gapTouched ? ('自分で選びました：' + gapLabel(entry.gap)) : srcText(d)) + '</p>' +
+      '<div class="pd-truth-gapchips" role="group" aria-label="外し方の型">' + chips + '</div>' +
       '<p class="pd-truth-cue pd-small" data-role="gap-cue">' + esc(gapCue(entry.gap)) + '</p>' +
       '<ul class="pd-truth-reasons pd-small" data-role="gap-reasons">' + reasonsHtml(d.reasons) + '</ul>' +
       '<label class="pd-truth-lab">メモ（任意）<textarea class="pd-input" name="gapNote" rows="2">' + esc(entry.gapNote || '') + '</textarea></label></article>';
@@ -788,13 +796,13 @@ PD.ui.truth = (function () {
     var sb = saveBarState(entry, mode, s);
     return '<div class="pd-bar pd-truth-bar"><div class="pd-truth-bar-msg pd-small" data-role="save-msg" aria-live="polite" data-ok="' +
       (sb.ok ? '1' : '0') + '">' + esc(sb.text) + '</div>' +
-      '<button type="button" class="pd-btn pd-btn-primary" data-act="save"' + (sb.disabled ? ' disabled' : '') + '>保存</button></div>';
+      '<button type="button" class="pd-btn pd-btn-primary" data-act="save"' + (sb.disabled ? ' disabled' : '') + '>保存する</button></div>';
   }
 
   function blockedHtml() {
-    return '<section class="pd-card pd-truth-blocked" data-role="truth-blocked"><h2>コミット前は真値を見られない</h2>' +
-      '<p class="pd-mute">前提票を全部埋めてコミットすると、ここに Wizard リンクと真値入力が出る。</p>' +
-      '<p><button type="button" class="pd-btn pd-btn-ghost" data-go="home">ホームへ</button></p></section>';
+    return '<section class="pd-card pd-truth-blocked" data-role="truth-blocked"><h2>確定する前は、正解を見られません</h2>' +
+      '<p class="pd-mute">前提票を全部埋めて確定すると、ここに Wizard のリンクと、正解の入力欄が出ます。</p>' +
+      '<p><button type="button" class="pd-btn pd-btn-ghost" data-go="home">ホームに戻る</button></p></section>';
   }
 
   /**
@@ -1075,7 +1083,7 @@ PD.ui.truth = (function () {
       s.gapTouched = true;
       refreshGapChips(section, ctx);
       var src = q(section, '[data-role="gap-src"]');
-      if (src) src.textContent = '本人が確定：' + gapLabel(entry.gap);
+      if (src) src.textContent = '自分で選びました：' + gapLabel(entry.gap);
       refreshSaveBar(section, ctx);
     }
   }
@@ -1108,7 +1116,7 @@ PD.ui.truth = (function () {
   }
   function blocked(rootEl, ctx) {
     rootEl.innerHTML = blockedHtml();
-    if (typeof ctx.toast === 'function') ctx.toast('コミット前は真値画面に入れません');
+    if (typeof ctx.toast === 'function') ctx.toast('確定する前は、正解の画面に入れません。');
     var back = (ctx.spot && Array.isArray(ctx.fields) && ctx.fields.length) ? 'drill' : 'home';
     if (typeof ctx.go === 'function') {
       try { ctx.go(back); } catch (e) { /* 戻れなければ案内カードのまま */ }

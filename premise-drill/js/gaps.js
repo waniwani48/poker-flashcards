@@ -14,21 +14,21 @@ PD.gaps = (function () {
 
   /** 5型 + none + unknown_concept。cue は UI の手がかり文（ルールベース）。remedySlot は ⑥ の slot id */
   var GAP_TYPES = [
-    { id: 'range_state', label: 'レンジ状態', cue: '自レンジに居ない手を数えた／抜けた手を見落とした／%でなく形容詞で済ませた', remedySlot: 'pf_removed' },
-    { id: 'baseline', label: '定石忘れ', cue: '暗記値・定石を想起できず、①が暗記値から大きく外れた', remedySlot: 'baseline_src' },
-    { id: 'rule', label: '規則違い', cue: '則の適用条件を取り違えた（サイズ違いの値・④の列挙が①を満たさない・相手レンジで決めた）', remedySlot: 'rule_cond' },
-    { id: 'strength_order', label: '強さ順', cue: 'ランクだけで並べ、2枚で見ていない（ドロー・BD・スートの順位が無い）', remedySlot: 'rank_table' },
-    { id: 'middling', label: '中庸', cue: '極端側（pure fold／pure call）が正しいのに境界・混合に寄せた', remedySlot: 'anti_mid' },
-    { id: 'none', label: 'ズレなし', cue: '手順・数値・名指しが揃っている', remedySlot: null },
-    { id: 'unknown_concept', label: '概念欠落', cue: '必要な概念そのものが票に無い', remedySlot: null }
+    { id: 'range_state', label: 'レンジ状態', cue: '自分のレンジに居ないハンドを数えたか、抜けたハンドを見落としたか、%でなく形容詞で済ませています。', remedySlot: 'pf_removed' },
+    { id: 'baseline', label: '定石忘れ', cue: '暗記値や定石を思い出せず、①が暗記値から大きく外れています。', remedySlot: 'baseline_src' },
+    { id: 'rule', label: '決まり違い', cue: '決まりを使う条件を取り違えています。サイズ違いの値を使った、④で挙げたハンドが①を満たしていない、相手のレンジで決めた、のどれかです。', remedySlot: 'rule_cond' },
+    { id: 'strength_order', label: '強さ順', cue: 'ランクだけで並べていて、2枚で見ていません。ドロー・BD・スートによる順位が入っていません。', remedySlot: 'rank_table' },
+    { id: 'middling', label: '中庸', cue: '正解はピュアフォールドかピュアコールの極端な側なのに、境界や混合に寄せています。', remedySlot: 'anti_mid' },
+    { id: 'none', label: 'ズレなし', cue: '手順と数値が合っていて、ハンド名も挙げられています。', remedySlot: null },
+    { id: 'unknown_concept', label: '概念欠落', cue: '必要な考え方そのものが、前提票に入っていません。', remedySlot: null }
   ];
 
   /** 自己採点4項目（⑦）。pts は配点、cond は「○の条件」の1行 */
   var RUBRIC = [
-    { id: 'procedure', pts: 3, label: '手順', cond: '①→②→③→④→⑤ の順に埋め、④で純air→足りる?→名指しの順を守った' },
-    { id: 'sizeFold', pts: 2, label: 'サイズ→fold%', cond: '①が暗記値 ±5pt で2、±10pt で1' },
-    { id: 'drawProtect', pts: 4, label: 'ドロー付き trash を守る', cond: '③でランクを列挙し、④で純air を縮めてから名指しした（ドロー無しのボードなら「無し」を宣言した）' },
-    { id: 'action', pts: 1, label: '答え', cond: '⑤の action が真値（heroFold≥50 → fold）と一致' }
+    { id: 'procedure', pts: 3, label: '手順', cond: '①から⑤の順に埋め、④ではエアー・足りるか・ハンド名の順を守った' },
+    { id: 'sizeFold', pts: 2, label: 'サイズから出すフォールド%', cond: '①が暗記値から ±5pt 以内なら2点、±10pt 以内なら1点' },
+    { id: 'drawProtect', pts: 4, label: 'ドロー付きのトラッシュを守る', cond: '③でランクを挙げ、④でエアーを縮めてからハンド名を挙げた（ドローが無いボードなら「無し」を選んだ）' },
+    { id: 'action', pts: 1, label: '答え', cond: '⑤の判定が正解（自分のハンドのフォールドが50%以上ならフォールド）と合っている' }
   ];
 
   /** 暗記値（本人の暗記表）。サイズ% → 必要 fold% の目安。置き場はここ1箇所 */
@@ -224,18 +224,18 @@ PD.gaps = (function () {
     function hit(gap, reason) { hits.push({ gap: gap, reason: reason }); }
 
     // --- range_state：固定2条件のみ（プリフロップのレンジ表は参照しない）
-    if (claude && claude.gap_type === 'range_state') hit('range_state', 'Claude の型が range_state');
+    if (claude && claude.gap_type === 'range_state') hit('range_state', 'Claude が選んだ外し方の型が range_state でした');
     var named = [];
     for (var i = 0; i < foldList.length; i++) {
       var h = normHand(foldList[i]);
       if (RANGE_STATE_HANDS[h]) named.push(h);
     }
-    if (named.length) hit('range_state', '④の fold 組に自レンジに居ない手（' + named.join('・') + '）がある');
+    if (named.length) hit('range_state', '④のフォールドするハンドに、自分のレンジに居ないハンド（' + named.join('・') + '）が入っています');
 
     // --- baseline
     var base = BASELINE_FOLD[spot.size];
     if (typeof base === 'number' && typeof f1.foldPct === 'number' && Math.abs(f1.foldPct - base) > BASELINE_TOL) {
-      hit('baseline', '①が暗記値から ' + Math.abs(f1.foldPct - base) + 'pt 外れている');
+      hit('baseline', '①が暗記値から ' + Math.abs(f1.foldPct - base) + 'pt 外れています');
     }
     if (typeof fieldTimes.f1 === 'number') {
       var f1Last = true;
@@ -245,10 +245,10 @@ PD.gaps = (function () {
         others++;
         if (fieldTimes[k] > fieldTimes.f1) { f1Last = false; break; }
       }
-      if (f1Last && others > 0) hit('baseline', '①が最後に完了している');
+      if (f1Last && others > 0) hit('baseline', '①を最後に入力し終えています');
     }
     for (i = 0; i < hints.length; i++) {
-      if (hints[i] && hints[i].field === 'f1' && hints[i].tier === 2) { hit('baseline', '①でヒント2段目を開いた'); break; }
+      if (hints[i] && hints[i].field === 'f1' && hints[i].tier === 2) { hit('baseline', '①でヒントの2段目を開きました'); break; }
     }
 
     // --- rule
@@ -256,21 +256,21 @@ PD.gaps = (function () {
     var i4 = lastIndexOfField(order, 'f4');
     var f4First = (i3 >= 0 && i4 >= 0 && i4 < i3) ||
       (typeof fieldTimes.f3 === 'number' && typeof fieldTimes.f4 === 'number' && fieldTimes.f4 < fieldTimes.f3);
-    if (f4First) hit('rule', '④が③より先に完了している');
-    if (f4.enough === 'yes' && Array.isArray(f4.nextLayer) && f4.nextLayer.length) hit('rule', '④で「足りる」なのに次の層から降ろす手を挙げている');
-    if (spot.size === 50 && typeof f1.foldPct === 'number' && f1.foldPct <= RULE_FOLD_FLOOR_50) hit('rule', '50% なのに①が 33% 相当の値');
-    if (claude && claude.villain_range_used === true) hit('rule', '相手レンジを根拠にしている（Claude）');
+    if (f4First) hit('rule', '④を③より先に入力し終えています');
+    if (f4.enough === 'yes' && Array.isArray(f4.nextLayer) && f4.nextLayer.length) hit('rule', '④で「足りる」を選んだのに、次の層から降ろすハンドを挙げています');
+    if (spot.size === 50 && typeof f1.foldPct === 'number' && f1.foldPct <= RULE_FOLD_FLOOR_50) hit('rule', '50% なのに、①が 33% のときの値になっています');
+    if (claude && claude.villain_range_used === true) hit('rule', '相手のレンジを根拠にしています（Claude の判定）');
 
     // --- strength_order
-    if (post.rankOrder === true) hit('strength_order', '④がランク順（単調）の並び');
-    if (Array.isArray(post.heroFeatMismatch) && post.heroFeatMismatch.length >= 2) hit('strength_order', '⑤の2枚チェックが ' + post.heroFeatMismatch.length + ' 項目ずれている');
-    if (claude && claude.boundary_hand_named === false) hit('strength_order', '境界のハンドを名指ししていない（Claude）');
+    if (post.rankOrder === true) hit('strength_order', '④が、ランクだけの順（高い順か低い順）に並んでいます');
+    if (Array.isArray(post.heroFeatMismatch) && post.heroFeatMismatch.length >= 2) hit('strength_order', '⑤の2枚チェックが ' + post.heroFeatMismatch.length + ' 項目ずれています');
+    if (claude && claude.boundary_hand_named === false) hit('strength_order', '境界のハンドをハンド名で挙げていません（Claude の判定）');
 
     // --- middling
     var conf = f5.confidence;
     if (typeof conf === 'number' && conf >= MID_CONF_LO && conf <= MID_CONF_HI && f5.position === 'edge' &&
         truth && (truth.heroFold === 0 || truth.heroFold === 100)) {
-      hit('middling', '境界・確信度' + conf + '% なのに真値は極端側');
+      hit('middling', '境界を選び、確信度が ' + conf + '% なのに、正解は極端な側でした');
     }
     if (Array.isArray(log) && log.length) {
       var fam = familyOfEntry(entry);
@@ -286,7 +286,7 @@ PD.gaps = (function () {
         if (ef5.action !== truthAct) missEdge++; else break;
         if (missEdge >= 2) break;
       }
-      if (missEdge >= 2) hit('middling', '同族で2回続けて境界を選んで外している');
+      if (missEdge >= 2) hit('middling', '同じボードの種類で、2回続けて境界を選んで外しています');
     }
 
     // 第1候補は表の順（range_state → baseline → rule → strength_order → middling）

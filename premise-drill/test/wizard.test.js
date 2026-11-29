@@ -41,7 +41,7 @@ module.exports = {
     var bf = W.url(spot33(), 'bbfacing');
     assert.ok(bf.url.indexOf('flop_actions=X-R1.8&history_spot=8') !== -1, 'bbfacing に X-R1.8&history_spot=8 が無い: ' + bf.url);
     assert.strictEqual(bf.verified, true, 'bbfacing(33) は verified true');
-    assert.ok(bf.note.indexOf('実機確認済') !== -1, 'bbfacing の note に「実機確認済」が無い');
+    assert.ok(bf.note.indexOf('実機で確認済み') !== -1, 'bbfacing の note に「実機で確認済み」が無い');
     var bfX = W.url({ board: 'Ks7d5c', villainPos: 'BTN', size: 40 }, 'bbfacing');
     assert.strictEqual(bfX.verified, false, '既定ノードに無いサイズ(40)は verified false');
     assert.ok(bfX.url.indexOf('X-R2.2&') !== -1, 'size 40 は toFixed(1) の R2.2: ' + bfX.url);

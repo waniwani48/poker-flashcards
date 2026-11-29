@@ -323,7 +323,7 @@ PD.est = (function () {
         return {
           type: 'B', sit: sit.id, board: board, bcls: bcls, cat: 'line',
           size: spec.size, alpha: alphaOf(spec.size),
-          q: spec.size + '% ベット。' + alphaOf(spec.size) + '% 降りるなら、線はどの区分に落ちる？',
+          q: spec.size + '% ベット。' + alphaOf(spec.size) + '% 降りるなら、線はどの区分に入りますか？',
           opts: BAND_ORDER.slice(),
           zero: BAND_ORDER.filter(function (c) { return bd[c] < 0.5; }),
           answer: L.cat, bd: roundTo100(bd), raw: bd, bounds: L.bounds
@@ -401,9 +401,9 @@ PD.est = (function () {
   }
 
   var RELAX_NOTE = {
-    line: '線当ては受ける側のシチュエーションだけ。内訳当てで出しています',
-    cat: 'この区分が出せるボードが少ないため、一部は別の区分で出しています',
-    bcls: 'この種類のボードが引けなかったため、一部は別の種類で出しています'
+    line: '線当ては受ける側の場面だけなので、内訳当てで出しています。',
+    cat: 'この区分が出せるボードが少ないため、一部は別の区分で出しています。',
+    bcls: 'この種類のボードが引けなかったため、一部は別の種類で出しています。'
   };
 
   /**
@@ -461,7 +461,7 @@ PD.est = (function () {
     if (relaxed.line) notes.push(RELAX_NOTE.line);
     if (relaxed.cat) notes.push(RELAX_NOTE.cat);
     if (relaxed.bcls) notes.push(RELAX_NOTE.bcls);
-    return { items: items, note: notes[0] ? (notes.length > 1 ? '条件に合うボードが少ないため、一部は条件を緩めて出しています' : notes[0]) : '' };
+    return { items: items, note: notes[0] ? (notes.length > 1 ? '条件に合うボードが少ないため、一部は条件を緩めて出しています。' : notes[0]) : '' };
   }
 
   function buildSession(arg, n, rng) { return buildSessionInfo(arg, n, rng).items; }
@@ -476,8 +476,8 @@ PD.est = (function () {
     var dropped = [];
     for (var i = 0; i < idx; i++) if (item.raw[order[i]] >= 0.5) dropped.push(spaced(CAT_LABEL[order[i]]));
     var ans = CAT_LABEL[item.answer];
-    if (!dropped.length) return ans + '（' + item.bd[item.answer] + '%）の中だけで払える';
-    return dropped.join('と').replace(/\s{2,}/g, ' ').replace(/^\s+/, '') + 'を全部降ろして、' + spaced(ans).replace(/^\s+/, '') + 'の途中';
+    if (!dropped.length) return ans + '（' + item.bd[item.answer] + '%）の中だけで払えます';
+    return dropped.join('と').replace(/\s{2,}/g, ' ').replace(/^\s+/, '') + 'を全部降ろして、' + spaced(ans).replace(/^\s+/, '') + 'の途中まで降ろします';
   }
 
   // ---------------------------------------------------------------- 結果の集計

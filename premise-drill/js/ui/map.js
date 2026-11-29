@@ -26,7 +26,7 @@ PD.ui.map = (function () {
   var FALLBACK_COLS = [
     { id: 'range_state', label: 'レンジ状態' },
     { id: 'baseline', label: '定石忘れ' },
-    { id: 'rule', label: '規則違い' },
+    { id: 'rule', label: '決まり違い' },
     { id: 'strength_order', label: '強さ順' },
     { id: 'middling', label: '中庸' }
   ];
@@ -146,8 +146,8 @@ PD.ui.map = (function () {
       ' data-streak="' + streak + '"' +
       ' data-live="' + live + '"';
     if (opts.interactive) {
-      var stateWord = count >= 2 ? '再発あり・欄追加済み' : (count === 1 ? '再発あり' : '素地');
-      if (count >= 1 && streak >= 1) stateWord += '・クリア継続中';
+      var stateWord = count >= 2 ? '再発あり・欄追加済み' : (count === 1 ? '再発あり' : '再発なし');
+      if (count >= 1 && streak >= 1) stateWord += '・連続で正解中';
       if (live) stateWord += '・実戦あり';
       attrs +=
         ' data-family="' + esc(c.family) + '"' +
@@ -208,7 +208,7 @@ PD.ui.map = (function () {
       '<button type="button" class="pd-emap-cell" data-act="emap-go" data-level="' + c.level + '" data-n="' + c.n + '"' +
         ' data-cat="' + esc(row.cat) + '" data-bcls="' + esc(c.bcls) + '"' +
         (off ? ' disabled aria-disabled="true"' : '') +
-        ' aria-label="' + esc(row.label + ' × ' + api.BCLS_LABEL[c.bcls] + '：' + emapCellText(c) + (off ? '（線当ては受ける側のシチュエーションだけ）' : '。このマスを10問')) + '">' +
+        ' aria-label="' + esc(row.label + ' × ' + api.BCLS_LABEL[c.bcls] + '：' + emapCellText(c) + (off ? '（線当ては受ける側の場面だけ）' : '。このマスを10問')) + '">' +
         inner +
       '</button>'
     );
@@ -263,8 +263,8 @@ PD.ui.map = (function () {
         '<li><i class="pd-emap-key" data-level="good" aria-hidden="true"></i>80%以上</li>' +
         '<li><i class="pd-emap-key" data-level="empty" aria-hidden="true"></i>3件未満（件数だけ）</li>' +
       '</ul>' +
-      '<p class="pd-small pd-mute pd-emap-cols">ドライ＝ドライ・ハイ／BW＝ブロードウェイSD／ペア＝ペアボード／モノ＝モノトーン。マスを押すと、そこだけ10問。' +
-        (blocked ? '線当ては受ける側のシチュエーションだけなので、いまは押せません。' : '') + '</p>';
+      '<p class="pd-small pd-mute pd-emap-cols">ドライはドライ・ハイ、BW はブロードウェイSD、ペアはペアボード、モノはモノトーンです。マスを押すと、そのマスだけ10問出ます。' +
+        (blocked ? '線当ては受ける側の場面だけなので、いまは押せません。' : '') + '</p>';
 
     return (
       '<section class="pd-card pd-emap" aria-labelledby="pd-emap-h">' +
@@ -313,8 +313,8 @@ PD.ui.map = (function () {
       return (
         '<section class="pd-card pd-map-empty">' +
           '<h2>まだ弱点マップがありません</h2>' +
-          '<p class="pd-mute">1問コミットして保存すると、その族の行が生まれます。再発は膜として沈み、連続クリアで輪が灯って晴れていきます。</p>' +
-          '<p><button type="button" class="pd-btn pd-btn-ghost" data-go="home">ホームへ</button></p>' +
+          '<p class="pd-mute">1問を確定して保存すると、そのボードの種類の行ができます。同じ外し方が続くとマスが暗くなり、続けて正解すると明るくなります。</p>' +
+          '<p><button type="button" class="pd-btn pd-btn-ghost" data-go="home">ホームに戻る</button></p>' +
         '</section>'
       );
     }
@@ -335,9 +335,9 @@ PD.ui.map = (function () {
     out += '</div>';
     out +=
       '<ul class="pd-map-legend pd-small pd-mute">' +
-        '<li><i class="pd-map-key pd-map-key-film" aria-hidden="true"></i>膜＝再発。重なるほど沈み、＋は欄が追加済み</li>' +
-        '<li><i class="pd-map-key pd-map-key-ring" aria-hidden="true"></i>輪＝連続クリア。積み上がると膜が消えて素地に戻る</li>' +
-        '<li><i class="pd-map-key pd-map-key-live" aria-hidden="true"></i>点＝実戦持ち込みで同じ型が付いた</li>' +
+        '<li><i class="pd-map-key pd-map-key-film" aria-hidden="true"></i>暗いマス＝同じ外し方の再発。重なるほど暗くなり、「＋」は欄が追加済み</li>' +
+        '<li><i class="pd-map-key pd-map-key-ring" aria-hidden="true"></i>輪＝続けて正解した回数。たまると暗さが消えて、元に戻る</li>' +
+        '<li><i class="pd-map-key pd-map-key-live" aria-hidden="true"></i>点＝実戦から持ち込んだ問題に、同じ外し方の型が付いた</li>' +
       '</ul>';
     return out;
   }
@@ -369,21 +369,21 @@ PD.ui.map = (function () {
     var pend = Array.isArray(st.pendingExtra) ? st.pendingExtra : [];
     var out = '<section class="pd-card pd-map-extras"><h2>追加欄の履歴</h2>';
     if (!list.length && !pend.length) {
-      out += '<p class="pd-mute pd-small">まだ欄は増えていません。同じ型×族が2回出ると、前提票に欄が1つ足されます。</p>';
+      out += '<p class="pd-mute pd-small">まだ欄は増えていません。同じ型×ボードの種類が2回出ると、前提票に欄が1つ足されます。</p>';
     } else {
       out += '<ul class="pd-map-extra-list">';
       for (var i = 0; i < list.length; i++) {
         var x = list[i];
         if (!x || !x.id) continue;
         var status = x.retiredAt ? 'retired' : (x.enabled === false ? 'off' : 'on');
-        var statusWord = x.retiredAt ? '退役' : (x.enabled === false ? '無効' : '有効');
+        var statusWord = x.retiredAt ? '外れた' : (x.enabled === false ? '無効' : '有効');
         out +=
           '<li class="pd-map-extra" data-status="' + status + '">' +
             '<span class="pd-map-extra-label">' + esc(extraLabel(x.id)) + '</span>' +
             '<span class="pd-map-extra-meta pd-small pd-mute">' +
-              '由来 ' + esc(gapLabel(slotGap(x))) + ' × ' + famList(x.families) +
+              'きっかけ ' + esc(gapLabel(slotGap(x))) + ' × ' + famList(x.families) +
               '<span class="pd-map-extra-dates pd-mono">追加 ' + esc(x.addedAt || '—') +
-                (x.retiredAt ? '　退役 ' + esc(x.retiredAt) : '') + '</span>' +
+                (x.retiredAt ? '　外れた日 ' + esc(x.retiredAt) : '') + '</span>' +
             '</span>' +
             '<span class="pd-map-extra-status">' + statusWord + '</span>' +
           '</li>';
@@ -395,7 +395,7 @@ PD.ui.map = (function () {
           '<li class="pd-map-extra" data-status="pending">' +
             '<span class="pd-map-extra-label">' + esc(extraLabel(p.id)) + '</span>' +
             '<span class="pd-map-extra-meta pd-small pd-mute">' +
-              '由来 ' + esc(gapLabel(p.gap || slotGap(p))) + ' × ' + famList(p.family ? [p.family] : []) +
+              'きっかけ ' + esc(gapLabel(p.gap || slotGap(p))) + ' × ' + famList(p.family ? [p.family] : []) +
               '<span class="pd-map-extra-dates pd-mono">提案 ' + esc(p.since || '—') + '</span>' +
             '</span>' +
             '<span class="pd-map-extra-status">提案待ち</span>' +
@@ -446,7 +446,7 @@ PD.ui.map = (function () {
           '<li class="pd-map-log" data-id="' + esc(e.id || '') + '"' + (typeof sp.seed === 'number' ? ' data-seed="' + sp.seed + '"' : '') + '>' +
             '<span class="pd-map-log-date pd-mono">' + esc(date) + '</span>' +
             '<span class="pd-map-log-spot pd-mono">' + esc(sp.board || '') + ' ' + esc(sp.hero || '') + '</span>' +
-            '<span class="pd-map-log-size pd-mono">CB ' + esc(sp.size != null ? sp.size + '%' : '—') + '</span>' +
+            '<span class="pd-map-log-size pd-mono">Cベット ' + esc(sp.size != null ? sp.size + '%' : '—') + '</span>' +
             (e.mode === 'live' ? '<span class="pd-map-log-live">実戦</span>' : '') +
             '<span class="pd-map-log-score pd-mono">' + esc(scoreText(e)) + '</span>' +
             (e.gapNote ? '<span class="pd-map-log-note pd-small pd-mute">' + esc(e.gapNote) + '</span>' : '') +
@@ -463,7 +463,7 @@ PD.ui.map = (function () {
         emapHtml(ctx) +
         '<header class="pd-map-top">' +
           '<h2 class="pd-map-title">弱点マップ</h2>' +
-          '<p class="pd-small pd-mute">あなたの弱点をマッピングします。行＝出題済みのボード種類、列＝5つの外し方。沈んだマスが再発、輪は連続クリア。タップで記録が出ます。</p>' +
+          '<p class="pd-small pd-mute">あなたの弱点をマッピングします。行は出題済みのボードの種類、列は5つの外し方の型です。暗いマスは同じ外し方の再発で、輪は続けて正解した回数です。タップすると、記録が出ます。</p>' +
         '</header>' +
         gridHtml(ctx) +
         '<div class="pd-map-logs-slot"></div>' +

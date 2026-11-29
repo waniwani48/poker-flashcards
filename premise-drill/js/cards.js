@@ -38,7 +38,7 @@ PD.cards = (function () {
   function parseCards(str, n) {
     var s = normalize(str);
     if (s.length % 2 !== 0 || (n !== undefined && s.length !== n * 2)) {
-      return { ok: false, cards: [], err: n !== undefined ? 'カードは' + n + '枚で入力（例 ' + (n === 3 ? 'Ks7d5c' : 'Ad4d') + '）' : 'カード文字列の長さが不正' };
+      return { ok: false, cards: [], err: n !== undefined ? 'カードは' + n + '枚で入力してください（例：' + (n === 3 ? 'Ks7d5c' : 'Ad4d') + '）。' : 'カードの文字数が合いません。ランクとスートを2文字ずつ入力してください。' };
     }
     var cards = [];
     var seen = {};
@@ -47,11 +47,11 @@ PD.cards = (function () {
       var sc = s.charAt(i + 1).toLowerCase();
       var r = rankValue(rc);
       if (!r || SUITS.indexOf(sc) < 0) {
-        return { ok: false, cards: [], err: '不正なカード: ' + s.substr(i, 2) };
+        return { ok: false, cards: [], err: 'カードの書き方が違います（' + s.substr(i, 2) + '）。Ks や 7d のように、ランクとスートで入力してください。' };
       }
       var key = rc + sc;
       if (seen[key]) {
-        return { ok: false, cards: [], err: '同じカードが重複: ' + key };
+        return { ok: false, cards: [], err: '同じカードが2回入っています（' + key + '）。別のカードにしてください。' };
       }
       seen[key] = true;
       cards.push({ r: r, s: sc });

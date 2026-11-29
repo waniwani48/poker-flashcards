@@ -37,39 +37,39 @@ PD.sheet = (function () {
 
   var SHEET_V1 = [
     {
-      id: 'f1', slot: 10, label: '① サイズ→必要 fold%', kind: 'number', required: true,
+      id: 'f1', slot: 10, label: '① サイズに対する必要フォールド%', kind: 'number', required: true,
       hints: [
-        'この額のブラフが0EVになるには自レンジの何%が降りる？',
-        'α＝bet÷(pot＋bet)。実践値は純αより少し多めに降りる'
+        'この額のブラフの EV が0になるには、自分のレンジの何%が降りればよいですか？',
+        'α＝ベット÷(ポット＋ベット)です。実際の値は、この計算値より少し多めに降ります。'
       ]
     },
     {
-      id: 'f2', slot: 20, label: '② 自レンジ3バケツ%', kind: 'buckets', required: true,
-      note: '3betに回った上位とプリフロで降りた下位は居ない',
+      id: 'f2', slot: 20, label: '② 自分のレンジの3バケツ%', kind: 'buckets', required: true,
+      note: '3ベットに回った上位と、プリフロップで降りた下位は含みません。',
       hints: [
-        'このボードで A や K が当たった手はどのバケツへ？',
-        'アンカー：ポケット13／Aハイ23／Kハイ18／残り46。ボードの各ランクが当たる分だけペアへ移す（9・8・7 はスーコネ帯で厚い）'
+        'このボードで A や K が当たったハンドは、どのバケツに入りますか？',
+        'アンカー（基準の数字）は、ポケット13／Aハイ23／Kハイ18／残り46です。ボードの各ランクが当たる分だけ、ペアに移します。9・8・7 はスーテッドコネクターの帯で厚くなります。'
       ]
     },
     {
-      id: 'f3', slot: 30, label: '③ trash の中でドロー持ち', kind: 'draws', required: true, min: MIN.examples,
+      id: 'f3', slot: 30, label: '③ トラッシュの中でドローを持つハンド', kind: 'draws', required: true, min: MIN.examples,
       hints: [
-        'ボードの中位・下位カードの周りに、1枚で付くストレートドローはある？（2トーンなら FD も）',
-        'コネクテッドなボードほど trash が守り側へ移り、fold の負担はドロー無しの弱ハイカードへ移る'
+        'ボードの中位・下位のカードの周りに、1枚で付くストレートドローはありますか？2トーンなら、フラッシュドローも考えます。',
+        'コネクテッドなボードほど、トラッシュのハンドが守る側に移ります。その分、フォールドの負担はドローの無い弱いハイカードに移ります。'
       ]
     },
     {
-      id: 'f4', slot: 40, label: '④ fold 組を弱い順に名指し', kind: 'foldlist', required: true, min: MIN.foldList,
+      id: 'f4', slot: 40, label: '④ フォールドするハンドを弱い順にハンド名で挙げる', kind: 'foldlist', required: true, min: MIN.foldList,
       hints: [
-        '純air を全部降ろして①に足りる？足りないなら、次に弱い層はどの手？',
-        '先に数えて名指しし、その後で「足りる・足りない」を言う（印象から入らない）'
+        'エアー（ペアもドローも無いハンド）を全部降ろして、①に足りますか？足りないなら、次に弱い層はどのハンドですか？',
+        '先に数えてハンド名で挙げ、そのあとで「足りる・足りない」を言ってください。印象から入らないようにします。'
       ]
     },
     {
       id: 'f5', slot: 50, label: '⑤ 自分のハンドはどこ', kind: 'hero', required: true,
       hints: [
-        'キッカーのスートはボードに何枚ある？',
-        '「Aハイだから」で終わらせない。ドロー付きの弱ハイカードが、ドロー無しの強ハイカードより上に来ることがある'
+        'キッカーと同じスートは、ボードに何枚ありますか？',
+        '「Aハイだから」で終わらせないでください。ドローの付いた弱いハイカードが、ドローの無い強いハイカードより上に来ることがあります。'
       ]
     }
   ];
@@ -82,23 +82,23 @@ PD.sheet = (function () {
   //   anti_mid     : { yn: 'Y'|'N', reason: string }       極端側を先に書いたか＋理由
   var EXTRA_FIELDS = {
     pf_removed: {
-      id: 'pf_removed', slot: 15, label: 'プリフロで抜けた手（3betへ回った上位／fold した下位）',
+      id: 'pf_removed', slot: 15, label: 'プリフロップで抜けたハンド（3ベットに回った上位・フォールドした下位）',
       kind: 'handlist', required: true, extra: true, min: MIN.pfRemoved
     },
     baseline_src: {
-      id: 'baseline_src', slot: 12, label: '出典（暗記表／Stage）＋暗記値',
+      id: 'baseline_src', slot: 12, label: '出典（暗記表など）と暗記値',
       kind: 'select', required: true, extra: true
     },
     rule_cond: {
-      id: 'rule_cond', slot: 35, label: '引用した則：条件→則／条件成立 Y/N',
+      id: 'rule_cond', slot: 35, label: '引用した決まり（条件→決まり）と、条件が成り立つか Y/N',
       kind: 'text', required: true, extra: true
     },
     rank_table: {
-      id: 'rank_table', slot: 38, label: '手／このストリートで勝てる相手の手 or アウツ／BD',
+      id: 'rank_table', slot: 38, label: 'ハンド／このストリートで勝てる相手のハンドかアウツ／BD',
       kind: 'table', required: true, extra: true, min: MIN.rankTable
     },
     anti_mid: {
-      id: 'anti_mid', slot: 55, label: '極端側（pure fold／pure call）を先に書いたか Y/N＋理由',
+      id: 'anti_mid', slot: 55, label: '極端な側（ピュアフォールド・ピュアコール）を先に書いたか Y/N と理由',
       kind: 'yn', required: true, extra: true
     }
   };
@@ -217,72 +217,72 @@ PD.sheet = (function () {
   function ng(msg) { return { ok: false, msg: msg }; }
 
   function checkF1(v) {
-    if (!v || !inRange(v.foldPct, 0, 100)) return ng('①必要 fold% を 0〜100 で入力');
+    if (!v || !inRange(v.foldPct, 0, 100)) return ng('①の必要フォールド%を、0〜100 の数字で入力してください。');
     return ok();
   }
 
   function checkF2(v) {
-    if (!v || !isNum(v.trash) || !isNum(v.hi) || !isNum(v.pairPlus)) return ng('②3バケツ（trash／ハイカード／ペア以上）を全て入力');
-    if (v.trash < 0 || v.hi < 0 || v.pairPlus < 0) return ng('②3バケツに負の値がある');
+    if (!v || !isNum(v.trash) || !isNum(v.hi) || !isNum(v.pairPlus)) return ng('②の3バケツ（トラッシュ・ハイカード・ペア以上）を、すべて入力してください。');
+    if (v.trash < 0 || v.hi < 0 || v.pairPlus < 0) return ng('②の3バケツに、マイナスの値が入っています。0以上の数字にしてください。');
     var sum = v.trash + v.hi + v.pairPlus;
-    if (Math.abs(sum - 100) > SUM_TOL) return ng('②3バケツの合計が 100±' + SUM_TOL + ' でない（現在 ' + sum + '）');
+    if (Math.abs(sum - 100) > SUM_TOL) return ng('②の3バケツの合計が 100±' + SUM_TOL + ' に収まっていません（今は ' + sum + '）。合計が 100 前後になるよう直してください。');
     return ok();
   }
 
   function checkF3(v, compact) {
-    if (!v) return ng('③ドローのランク選択か「ドロー無し」宣言');
+    if (!v) return ng('③のドローのランクを選ぶか、「ドロー無し」を選んでください。');
     var noDraw = v.noDraw === true;
     var ranks = Array.isArray(v.drawRanks) ? v.drawRanks : [];
-    if (!ranks.every(isRank)) return ng('③ランクは A〜2 から選ぶ');
-    if (!noDraw && ranks.length === 0) return ng('③ドローのランクを選ぶか「ドロー無し」を宣言');
-    if (noDraw && ranks.length > 0) return ng('③「ドロー無し」宣言とランク選択が両立している');
-    if (!inRange(v.shiftPct, 0, 100)) return ng('③守る側に移る量%（レンジ全体比）を入力');
+    if (!ranks.every(isRank)) return ng('③のランクは A〜2 から選んでください。');
+    if (!noDraw && ranks.length === 0) return ng('③のドローのランクを選ぶか、「ドロー無し」を選んでください。');
+    if (noDraw && ranks.length > 0) return ng('③で「ドロー無し」とランクの両方が選ばれています。どちらか一方にしてください。');
+    if (!inRange(v.shiftPct, 0, 100)) return ng('③の「守る側に移る量」を、レンジ全体に対する % で入力してください。');
     // noDraw は「1枚でのストレートドローが無い」の宣言。FD・バックドアの移動量（shiftPct）は別なので 0 を強制しない
     var ex = Array.isArray(v.examples) ? v.examples : [];
-    if (!allValidHands(ex)) return ng('③例のハンド名が不正（A4s／AKo／55 形式）');
-    if (!compact && v.shiftPct > 0 && ex.length < MIN.examples) return ng('③移る手の例を最低' + MIN.examples + 'つ（移る量 0 なら省略可）');
+    if (!allValidHands(ex)) return ng('③のハンド名の書き方が違います。A4s・AKo・55 のように入れてください。');
+    if (!compact && v.shiftPct > 0 && ex.length < MIN.examples) return ng('③で移るハンドの例を、最低' + MIN.examples + 'つ入れてください（移る量が 0 なら省略できます）。');
     return ok();
   }
 
   function checkF4(v, values, compact) {
-    if (!v) return ng('④純air%（レンジ全体比）を入力');
+    if (!v) return ng('④のエアー%（ペアもドローも無いハンド。レンジ全体に対する %）を入力してください。');
     var f2 = values && values.f2, f3 = values && values.f3;
-    if (!inRange(v.pureAirPct, 0, 100)) return ng('④純air%（レンジ全体比）を入力');
-    if (!f2 || !isNum(f2.trash) || !f3 || !isNum(f3.shiftPct)) return ng('④の前に②trash と③移る量を埋める');
+    if (!inRange(v.pureAirPct, 0, 100)) return ng('④のエアー%（ペアもドローも無いハンド。レンジ全体に対する %）を入力してください。');
+    if (!f2 || !isNum(f2.trash) || !f3 || !isNum(f3.shiftPct)) return ng('④の前に、②のトラッシュと③の移る量を入力してください。');
     var expect = f2.trash - f3.shiftPct;
     if (Math.abs(v.pureAirPct - expect) > AIR_TOL) {
-      return ng('④純air% が ②trash−③移る量（' + expect + '%）と ±' + AIR_TOL + ' を超えて離れている');
+      return ng('④のエアー%が、②のトラッシュ−③の移る量（' + expect + '%）から ±' + AIR_TOL + ' を超えて離れています。数字を合わせてください。');
     }
     var enough = compact ? (v.enough || 'yes') : v.enough;
-    if (enough !== 'yes' && enough !== 'no') return ng('④「必要 fold% に足りる？」を選ぶ');
+    if (enough !== 'yes' && enough !== 'no') return ng('④の「必要フォールド%に足りますか？」を選んでください。');
     var list = Array.isArray(v.foldList) ? v.foldList : [];
-    if (!allValidHands(list)) return ng('④fold 組のハンド名が不正（A4s／AKo／55 形式）');
+    if (!allValidHands(list)) return ng('④のフォールドするハンドの書き方が違います。A4s・AKo・55 のように入れてください。');
     var minList = compact ? MIN.speedFoldList : MIN.foldList;
-    if (list.length < minList) return ng('④fold 組を弱い順に最低' + minList + 'つ名指し');
-    if (compact && list.length > SPEED_OPTIONS.maxFoldList) return ng('④speed では fold 組は最大' + SPEED_OPTIONS.maxFoldList + 'つ');
+    if (list.length < minList) return ng('④のフォールドするハンドを、弱い順に最低' + minList + 'つ入れてください。');
+    if (compact && list.length > SPEED_OPTIONS.maxFoldList) return ng('④のフォールドするハンドは、スピードでは最大' + SPEED_OPTIONS.maxFoldList + 'つまでです。');
     if (!compact && enough === 'no') {
       var next = Array.isArray(v.nextLayer) ? v.nextLayer : [];
-      if (!allValidHands(next)) return ng('④次の層のハンド名が不正');
-      if (next.length < MIN.nextLayer) return ng('④足りない分：次に弱い層から降ろす手を最低' + MIN.nextLayer + 'つ');
+      if (!allValidHands(next)) return ng('④の次の層のハンド名の書き方が違います。A4s・AKo・55 のように入れてください。');
+      if (next.length < MIN.nextLayer) return ng('④で足りない分を、次に弱い層から降ろすハンドで補ってください。最低' + MIN.nextLayer + 'つ入れてください。');
     }
     return ok();
   }
 
   function checkF5(v, compact) {
-    if (!v) return ng('⑤2枚チェック・キッカー・位置・判定・確信度を入力');
+    if (!v) return ng('⑤の2枚チェック・キッカー・位置・判定・確信度を入力してください。');
     if (!compact) {
       var keys = ['bdfd', 'bdsd', 'gut', 'oesd'];
       for (var i = 0; i < keys.length; i++) {
-        if (typeof v[keys[i]] !== 'boolean') return ng('⑤2枚チェック（BDFD／BDSD／ガット／オープンエンド）を確認');
+        if (typeof v[keys[i]] !== 'boolean') return ng('⑤の2枚チェック（BDFD・BDSD・ガット・オープンエンド）を確認してください。');
       }
-      if (!isStr(v.kickerNote)) return ng('⑤キッカーメモを入力');
+      if (!isStr(v.kickerNote)) return ng('⑤のキッカーのメモを入力してください。');
     }
-    if (v.position !== 'in' && v.position !== 'edge' && v.position !== 'above') return ng('⑤fold 組の中／境界／上を選ぶ');
-    if (v.action !== 'call' && v.action !== 'fold') return ng('⑤call／fold を選ぶ');
+    if (v.position !== 'in' && v.position !== 'edge' && v.position !== 'above') return ng('⑤で、自分のハンドがフォールドするハンドの中・境界・上のどれかを選んでください。');
+    if (v.action !== 'call' && v.action !== 'fold') return ng('⑤で、コールかフォールドを選んでください。');
     // slow/normal は必須。speed は省略可だが、入っているなら 0〜100
     var hasConf = v.confidence !== null && v.confidence !== undefined;
     if (!compact || hasConf) {
-      if (!inRange(v.confidence, 0, 100)) return ng('⑤確信度%を入力');
+      if (!inRange(v.confidence, 0, 100)) return ng('⑤の確信度を、0〜100 の % で入力してください。');
     }
     return ok();
   }
@@ -299,34 +299,34 @@ PD.sheet = (function () {
     switch (field.id) {
       case 'pf_removed': {
         var list = Array.isArray(ex) ? ex : [];
-        if (!allValidHands(list)) return ng(L + '：ハンド名が不正');
-        if (list.length < MIN.pfRemoved) return ng(L + '：最低' + MIN.pfRemoved + 'つ');
+        if (!allValidHands(list)) return ng(L + '：ハンド名の書き方が違います。A4s・AKo・55 のように入れてください。');
+        if (list.length < MIN.pfRemoved) return ng(L + '：最低' + MIN.pfRemoved + 'つ入れてください。');
         return ok();
       }
       case 'baseline_src': {
-        if (!ex || !isStr(ex.src)) return ng(L + '：出典を選ぶ');
-        if (!inRange(ex.value, 0, 100)) return ng(L + '：暗記値を入力');
+        if (!ex || !isStr(ex.src)) return ng(L + '：出典を選んでください。');
+        if (!inRange(ex.value, 0, 100)) return ng(L + '：暗記値を入力してください。');
         return ok();
       }
       case 'rule_cond': {
-        if (!ex || !isStr(ex.rule)) return ng(L + '：「条件→則」を1行');
-        if (ynOf(ex.cond) === null) return ng(L + '：条件成立 Y/N を選ぶ');
+        if (!ex || !isStr(ex.rule)) return ng(L + '：「条件→決まり」の形で1行入れてください。');
+        if (ynOf(ex.cond) === null) return ng(L + '：条件が成り立つかどうか、Y か N を選んでください。');
         return ok();
       }
       case 'rank_table': {
         var rows = Array.isArray(ex) ? ex : [];
-        if (rows.length < MIN.rankTable) return ng(L + '：最低' + MIN.rankTable + '行');
+        if (rows.length < MIN.rankTable) return ng(L + '：最低' + MIN.rankTable + '行入れてください。');
         for (var i = 0; i < rows.length; i++) {
           var r = rows[i] || {};
-          if (!validHandName(r.hand)) return ng(L + '：' + (i + 1) + '行目の手が不正');
-          if (!isStr(r.beats)) return ng(L + '：' + (i + 1) + '行目の「勝てる相手の手 or アウツ」が空');
-          if (!isStr(r.bd)) return ng(L + '：' + (i + 1) + '行目の BD が空（無ければ「無し」）');
+          if (!validHandName(r.hand)) return ng(L + '：' + (i + 1) + '行目のハンド名の書き方が違います。A4s・AKo・55 のように入れてください。');
+          if (!isStr(r.beats)) return ng(L + '：' + (i + 1) + '行目の「勝てる相手のハンドかアウツ」を入力してください。');
+          if (!isStr(r.bd)) return ng(L + '：' + (i + 1) + '行目の BD を入力してください（無ければ「無し」）。');
         }
         return ok();
       }
       case 'anti_mid': {
-        if (!ex || ynOf(ex.yn) === null) return ng(L + '：Y/N を選ぶ');
-        if (!isStr(ex.reason)) return ng(L + '：理由を入力');
+        if (!ex || ynOf(ex.yn) === null) return ng(L + '：Y か N を選んでください。');
+        if (!isStr(ex.reason)) return ng(L + '：理由を入力してください。');
         return ok();
       }
       default:
@@ -430,6 +430,15 @@ PD.sheet = (function () {
   var POS_LABEL = { in: 'fold組の中', edge: '境界', above: 'fold組の上' };
   var ENOUGH_LABEL = { yes: '足りる', no: '足りない' };
 
+  // judge に渡す文面は変えない（欄名の表示を直しても採点の入力は同じ）
+  var PROMPT_LABEL = {
+    pf_removed: 'プリフロで抜けた手（3betへ回った上位／fold した下位）',
+    baseline_src: '出典（暗記表／Stage）＋暗記値',
+    rule_cond: '引用した則：条件→則／条件成立 Y/N',
+    rank_table: '手／このストリートで勝てる相手の手 or アウツ／BD',
+    anti_mid: '極端側（pure fold／pure call）を先に書いたか Y/N＋理由'
+  };
+
   function extraText(field, ex) {
     switch (field.id) {
       case 'pf_removed':
@@ -487,7 +496,7 @@ PD.sheet = (function () {
           break;
         default:
           if (f.extra || EXTRA_FIELDS[f.id]) {
-            lines.push('追加欄：' + (f.label || f.id) + '：' + extraText(f, v.extra ? v.extra[f.id] : undefined));
+            lines.push('追加欄：' + (PROMPT_LABEL[f.id] || f.label || f.id) + '：' + extraText(f, v.extra ? v.extra[f.id] : undefined));
           }
       }
     });

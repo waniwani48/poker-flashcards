@@ -110,7 +110,7 @@ module.exports = {
     assert.strictEqual(typeof h, 'string');
     assert.ok(h.indexOf('data-role="truth-view"') >= 0);
     assert.ok(/<h2 class="pd-truth-cls" data-role="cls">ドライ・ハイカード・レインボー<\/h2>/.test(h), 'cls ラベルを初表示');
-    assert.ok(h.indexOf('封印済み') >= 0);
+    assert.ok(h.indexOf('確定済み') >= 0);
     assert.ok(h.indexOf('Ks7d5c') >= 0 && h.indexOf('Ad4d') >= 0);
     var mainHref = attrOf(h, /data-wizard="main" data-node="bbfacing" href="([^"]+)"/);
     assert.ok(mainHref, '主リンクは bbfacing（33/50 は実機確認済）');
@@ -137,17 +137,17 @@ module.exports = {
     assert.ok(/data-wizard="sub" data-node="cb"/.test(hOk));
 
     // ---- 真値未入力：保存バーは未入力・ボタン disabled ----
-    assert.ok(/data-role="save-msg"[^>]*data-ok="0">未入力：真値・自己採点（残り 4 項目）/.test(h), '未入力の内訳');
+    assert.ok(/data-role="save-msg"[^>]*data-ok="0">未入力：正解・自己採点（残り 4 項目）/.test(h), '未入力の内訳');
     assert.ok(/data-act="save" disabled>/.test(h), '保存ボタン disabled');
     assert.ok(h.indexOf('data-role="hero-sum">自分のハンドの合計 —') >= 0);
     assert.ok(/data-role="truth-msg" aria-live="polite"><\/p>/.test(h), '触っていなければ未充足メッセージは空');
 
     // ---- 自己採点：○候補（暗記値基準）と真値差（参考）、合計 ----
     assert.ok(/data-score="sizeFold" data-val="2" aria-pressed="false" data-cand="1"/.test(h), '①＝暗記値 → サイズ2候補');
-    assert.ok(h.indexOf('真値との差 —（真値未入力）') >= 0);
-    assert.ok(h.indexOf('data-role="cand-action">真値（自分のハンド fold%）を入れると候補が出る') >= 0);
+    assert.ok(h.indexOf('正解との差：—（正解が未入力）') >= 0);
+    assert.ok(h.indexOf('data-role="cand-action">正解（自分のハンドのフォールド%）を入れると、候補が出ます。') >= 0);
     assert.ok(h.indexOf('data-role="self-total">—/10') >= 0);
-    assert.ok(h.indexOf('入力順 f1→f2→f3→f4→f5') >= 0);
+    assert.ok(h.indexOf('入力順 ①→②→③→④→⑤') >= 0);
 
     // ---- Claude ブロック：キー無しは案内文 ----
     assert.ok(/data-role="claude" data-state="nokey"/.test(h));
@@ -164,7 +164,7 @@ module.exports = {
     gaps.GAP_TYPES.forEach(function (g) {
       assert.ok(h.indexOf('data-gap="' + g.id + '"') >= 0, '型チップ ' + g.id);
     });
-    assert.ok(h.indexOf('data-role="gap-src">初期値：ズレなし') >= 0);
+    assert.ok(h.indexOf('data-role="gap-src">最初は「ズレなし」が選ばれています') >= 0);
     assert.strictEqual(ctx.entry.gap, 'none');
 
     // ---- ④が単調（Q7o→J2o→T5o）→ rank 注記、⑤の2枚チェック不一致 → hero 注記、型の初期値は手がかりから ----
@@ -179,7 +179,7 @@ module.exports = {
     var expected = gaps.hintFor(er, []).suggest;
     assert.ok(expected, 'hintFor が手がかりを返す前提');
     assert.strictEqual(er.gap, expected, '初期値は hintFor の第1候補');
-    assert.ok(hr.indexOf('data-role="gap-src">初期値：手がかりから') >= 0);
+    assert.ok(hr.indexOf('data-role="gap-src">手がかりから選んだ型') >= 0);
     assert.ok(new RegExp('data-gap="' + expected + '" aria-pressed="true"').test(hr));
     assert.ok(hr.indexOf('<li><b>') >= 0, '手がかりの理由を列挙');
 
@@ -190,11 +190,11 @@ module.exports = {
     });
     var ctx2 = ctxWith(e2);
     var h2 = truth.html(ctx2);
-    assert.ok(/data-role="save-msg"[^>]*data-ok="1">保存できる</.test(h2), '保存できる');
-    assert.ok(/data-act="save">保存</.test(h2), '保存ボタン enabled');
+    assert.ok(/data-role="save-msg"[^>]*data-ok="1">保存できます。</.test(h2), '保存できる');
+    assert.ok(/data-act="save">保存する</.test(h2), '保存ボタン enabled');
     assert.ok(h2.indexOf('data-role="hero-sum">自分のハンドの合計 100%') >= 0);
     assert.ok(/data-score="action" data-val="1" aria-pressed="true" data-cand="1"/.test(h2), '⑤fold と真値 fold60 → 答え1候補');
-    assert.ok(h2.indexOf('真値との差 ±0 pt（参考）') >= 0);
+    assert.ok(h2.indexOf('正解との差：±0 pt（参考）') >= 0);
     assert.ok(h2.indexOf('data-role="self-total">10/10') >= 0);
     assert.ok(h2.indexOf('&lt;b&gt;x&lt;/b&gt;') >= 0 && h2.indexOf('<b>x</b>') < 0, '学習者入力はエスケープ');
     assert.strictEqual(e2.gap, 'none', '手がかり無しの初期値は none');
@@ -203,7 +203,7 @@ module.exports = {
     var e3 = mockEntry({ truth: { used: true, rangeFoldPct: 30, heroFold: 60, heroCall: 60, heroRaise: 0, buckets: {}, note: '' } });
     var h3 = truth.html(ctxWith(e3));
     assert.ok(/pd-truth-sum pd-truth-sum-ng" data-role="hero-sum">自分のハンドの合計 120%/.test(h3));
-    assert.ok(/data-role="truth-msg" aria-live="polite">未充足：自分のハンドの合計が 100±5 でない（現在 120）/.test(h3));
+    assert.ok(/data-role="truth-msg" aria-live="polite">入力を直してください。自分のハンドの合計が 100±5 に収まっていません（今は 120）。/.test(h3));
     assert.ok(/data-act="save" disabled>/.test(h3));
 
     // ---- Claude done：結果表示・自己採点と3点以上離れたら分岐カード ----
@@ -217,16 +217,16 @@ module.exports = {
     var h4 = truth.html(ctx4);
     assert.ok(/data-role="claude" data-state="done"/.test(h4));
     assert.ok(h4.indexOf('pd-truth-claude-score">5<small>/10</small>') >= 0);
-    assert.ok(/data-role="branch-card"[\s\S]*?採点が 5 点離れている/.test(h4), '3点差分岐');
+    assert.ok(/data-role="branch-card"[\s\S]*?自己採点と Claude の採点が 5 点離れています/.test(h4), '3点差分岐');
     assert.ok(/name="scoreUsed" value="self" checked/.test(h4), '既定は自己採点');
     assert.strictEqual(e4.gap, 'strength_order', '初期値は Claude の型');
-    assert.ok(h4.indexOf('data-role="gap-src">初期値：Claude の型') >= 0);
+    assert.ok(h4.indexOf('data-role="gap-src">Claude が選んだ型') >= 0);
     assert.ok(/data-gap="strength_order" aria-pressed="true"/.test(h4));
 
     // ---- Claude error：分類ラベルと再試行 ----
     var h5 = truth.html(ctxWith(mockEntry(), { judgeState: 'error' }));
     assert.ok(/data-role="claude" data-state="error"/.test(h5));
-    assert.ok(h5.indexOf('data-act="judge">再試行') >= 0);
+    assert.ok(h5.indexOf('data-act="judge">もう一度試す') >= 0);
     // idle（キーあり相当）：store にキーが無い node では nokey に揃う（syncKeyState）
     var ctxIdle = ctxWith(mockEntry(), { judgeState: 'idle' });
     truth.html(ctxIdle);
@@ -236,8 +236,8 @@ module.exports = {
     var e6 = mockEntry({ mode: 'speed', tempo: 'speed' });
     var h6 = truth.html(ctxWith(e6, { mode: 'speed', tempo: 'speed' }));
     assert.ok(h6.indexOf('name="skip"') >= 0, '速度はスキップ欄');
-    assert.ok(h6.indexOf('速度モードはスキップ可') >= 0);
-    assert.ok(/data-role="save-msg"[^>]*data-ok="1">保存できる</.test(h6), '速度は真値・自己採点無しで保存可');
+    assert.ok(h6.indexOf('スピードの出題では、飛ばせます') >= 0);
+    assert.ok(/data-role="save-msg"[^>]*data-ok="1">保存できます。</.test(h6), '速度は真値・自己採点無しで保存可');
     var hs = truth.html(ctxWith(mockEntry()));
     assert.ok(hs.indexOf('name="skip"') < 0, 'slow にスキップ欄は無い');
 
@@ -286,7 +286,7 @@ module.exports = {
     PDg.localjudge = { judge: function () { return { available: false, reason: 'レンジ表が未入力' }; } };
     var hU = truth.html(ctxWith(mockEntry()));
     assert.ok(hU.indexOf('設定でレンジ表を埋める') >= 0, 'レンジ未入力の案内');
-    assert.ok(/data-role="save-msg"[^>]*data-ok="0">未入力：真値・/.test(hU), 'レンジ未入力なら真値は必須のまま');
+    assert.ok(/data-role="save-msg"[^>]*data-ok="0">未入力：正解・/.test(hU), 'レンジ未入力なら真値は必須のまま');
     } finally {
       if (realLJ === undefined) { delete PDg.localjudge; } else { PDg.localjudge = realLJ; }
     }

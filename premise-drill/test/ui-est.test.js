@@ -114,7 +114,7 @@ module.exports = {
       var itB = m.items[1];
       var hB = ui.html(ctx);
       assert.strictEqual((hB.match(/data-act="opt"/g) || []).length, 5, 'B は区分5つ');
-      assert.ok(hB.indexOf('弱い順は目安。実際の境目はバックドアやキッカーで前後する') >= 0);
+      assert.ok(hB.indexOf('弱い順は目安です。実際の境目は、バックドアやキッカーで前後します。') >= 0);
       assert.strictEqual((hB.match(/data-act="opt"[^>]*disabled/g) || []).length, itB.zero.length, '0% の区分は押せない');
       assert.ok(!/(^|[^0-9])0%/.test(hB), '答える前は 0% を出さない');
       // 不正解（押した区分が赤×、正解が緑○）→ タイマー無し・次へで進む
@@ -190,8 +190,8 @@ module.exports = {
       assert.ok(css.indexOf('outline: none') < 0 && css.indexOf('outline: 0') < 0, 'フォーカス表示を消さない');
       var idx = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
       var sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-      assert.ok(idx.indexOf('css/ui-est.css?v=27') >= 0 && idx.indexOf('js/est.js?v=27') >= 0 && idx.indexOf('js/ui/est.js?v=27') >= 0);
-      assert.ok(sw.indexOf("'./css/ui-est.css'") >= 0 && sw.indexOf("'./js/est.js'") >= 0 && sw.indexOf("'./js/ui/est.js'") >= 0 && sw.indexOf("var V = '27'") >= 0);
+      assert.ok(idx.indexOf('css/ui-est.css?v=28') >= 0 && idx.indexOf('js/est.js?v=28') >= 0 && idx.indexOf('js/ui/est.js?v=28') >= 0);
+      assert.ok(sw.indexOf("'./css/ui-est.css'") >= 0 && sw.indexOf("'./js/est.js'") >= 0 && sw.indexOf("'./js/ui/est.js'") >= 0 && sw.indexOf("var V = '28'") >= 0);
       void home;
     } finally {
       globalThis.setTimeout = realSet;
