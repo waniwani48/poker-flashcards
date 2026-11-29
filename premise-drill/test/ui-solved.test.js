@@ -505,9 +505,9 @@ module.exports = {
         assert.ok(/data-kind="fold"\]\s*\{[^}]*--hm-stripe/.test(css), 'フォールドは地紋つき（色だけに頼らない）');
         var idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
         var sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-        assert.ok(idx.indexOf('js/solved.js?v=35') >= 0 && idx.indexOf('?v=31') < 0, 'index.html は v=35');
+        assert.ok(idx.indexOf('js/solved.js?v=36') >= 0 && idx.indexOf('?v=31') < 0, 'index.html は v=36');
         assert.ok(idx.indexOf('js/est.js?') < idx.indexOf('js/solved.js?') && idx.indexOf('js/solved.js?') < idx.indexOf('js/ui/memo.js?') && idx.indexOf('js/solved.js?') < idx.indexOf('js/ui/est.js?'), 'est の後・ui より前');
-        assert.ok(sw.indexOf("'./js/solved.js'") >= 0 && /var V = '35'/.test(sw));
+        assert.ok(sw.indexOf("'./js/solved.js'") >= 0 && /var V = '36'/.test(sw));
         assert.ok(idx.indexOf('rank.js') < 0 && sw.indexOf('rank.js') < 0, 'rank.js は外れている');
         assert.ok(!fs.existsSync(path.join(JS, 'rank.js')));
         var core = sw.slice(sw.indexOf('var CORE'), sw.indexOf('];', sw.indexOf('var CORE')));
