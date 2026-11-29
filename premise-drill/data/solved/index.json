@@ -1,1 +1,1 @@
-{"v":1,"sits":{"bb_call_btn":{"file":"bb_call_btn.json","boards":17,"builtAt":"2026-11-29","stamp":1795957476725}}}
+{"v":2,"sits":{"bb_call_btn":{"file":"bb_call_btn.json","chunks":[{"file":"bb_call_btn.0.json","boards":27}],"boards":27,"ipSit":"btn_open","builtAt":"2026-11-29","stamp":1795958285852,"note":"自分のソルバーで解いた解。BTN 2.5bb オープン vs BB コール、100bb、ポット5.5bb、レーキ5%（上限4bb）。フロップのベットは 33% と 75%、ターン・リバーは 66%、レイズは 3倍。精度はポットの 0.5% 以内。レンジはアプリ同梱の4状態。"}}}

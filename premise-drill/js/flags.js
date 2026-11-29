@@ -1,7 +1,7 @@
 // premise-drill: PD.flags。「調べたら違った」の記録（答え合わせの画面から1タップ）。
 //   list() / add(entry) / find(kind, ref) / setNote(at, note) / remove(at) / clear() / toText() / exportState() / importState(arr)
 //   boxHtml(entry) / attach(rootEl, getEntry, hold)   答え合わせ画面に置く小さなボタンとメモ欄（3つの画面で共通）
-// 記録：{ at: ISO日時, kind: 'memo'|'est'|'solved', ref: 人が読める1行, shown: アプリが正解として出した値, note }。
+// 記録：{ at: ISO日時, kind: 'memo'|'est'|'solved'|'bet', ref: 人が読める1行, shown: アプリが正解として出した値, note }。
 // 保存先は localStorage の pd_flags_v1（新しい順・最大200件）。使えない環境ではメモリだけ。同じ kind＋ref は1件にまとめる。
 var root = typeof window !== 'undefined' ? window : globalThis;
 var PD = root.PD = root.PD || {};
@@ -11,7 +11,7 @@ PD.flags = (function () {
 
   var KEY = 'pd_flags_v1';
   var MAX = 200;
-  var KINDS = { memo: '暗記', est: '見積もり', solved: 'フォールド判断' };
+  var KINDS = { memo: '暗記', est: '見積もり', solved: 'フォールド判断', bet: 'ベット判断' };
   var SUIT_SYM = { s: '♠', h: '♥', d: '♦', c: '♣' };
   var BTN_LABEL = '調べたら違った';
   var DONE_LABEL = '記録しました';

@@ -107,7 +107,7 @@ module.exports = {
       assert.ok(h.indexOf('ノート一') < 0 && h.indexOf('要約一') < 0, '記事名は出ない');
       assert.ok(h.indexOf('data-act="notes-unlock"') >= 0 && h.indexOf('>開く</button>') >= 0);
       assert.ok(h.indexOf('この端末の鍵を消す') < 0);
-      assert.strictEqual((h.match(/data-act="guide-open"/g) || []).length, 20, '記事は20のまま');
+      assert.strictEqual((h.match(/data-act="guide-open"/g) || []).length, 21, '記事は21（ベット判断の使い方を足した）');
 
       // 未解錠で id を開こうとしたら一覧
       app.guideOpen('n1');
@@ -140,8 +140,8 @@ module.exports = {
       h = guide.html({ guideOpen: null });
       assert.ok(h.indexOf('data-act="notes-unlock"') < 0);
       ['ノート一', 'ノート二', 'ノート三', '要約一'].forEach(function (t) { assert.ok(h.indexOf(t) >= 0, t); });
-      assert.strictEqual((h.match(/data-act="guide-open"/g) || []).length, 23);
-      assert.strictEqual((h.match(/class="pd-guide-dot"/g) || []).length, 23, '全部未読');
+      assert.strictEqual((h.match(/data-act="guide-open"/g) || []).length, 24);
+      assert.strictEqual((h.match(/class="pd-guide-dot"/g) || []).length, 24, '全部未読');
       assert.ok(h.indexOf('この端末の鍵を消す') >= 0);
 
       // ---- 詳細 ----
@@ -153,7 +153,7 @@ module.exports = {
       assert.ok(/guide-prev" data-act="guide-open" data-id="n1"|data-id="n1"[^>]*>/.test(d) && d.indexOf('data-id="n3"') >= 0, '前へ／次へはノートの中');
       assert.ok(d.indexOf('data-id="c-three"') < 0 && d.indexOf('data-id="order"') < 0, 'コラムと混ぜない');
       assert.ok(guide.loadRead().read.n2, '既読に載る');
-      assert.strictEqual((guide.html({ guideOpen: null }).match(/class="pd-guide-dot"/g) || []).length, 22);
+      assert.strictEqual((guide.html({ guideOpen: null }).match(/class="pd-guide-dot"/g) || []).length, 23);
       app.guideOpen('n1');
       d = guide.html(ctx);
       assert.ok(d.indexOf('guide-prev') < 0 && d.indexOf('guide-next') >= 0, '先頭は前へ無し');
@@ -182,11 +182,11 @@ module.exports = {
       var idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
       var sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
       ['css/ui-notes.css', 'js/notes.enc.js', 'js/notes.js'].forEach(function (f) {
-        assert.ok(idx.indexOf(f + '?v=33') >= 0, 'index.html に ' + f);
+        assert.ok(idx.indexOf(f + '?v=34') >= 0, 'index.html に ' + f);
         assert.ok(sw.indexOf("'./" + f + "'") >= 0, 'sw.js に ' + f);
       });
       assert.ok(idx.indexOf('js/notes.enc.js') < idx.indexOf('js/notes.js?') && idx.indexOf('js/notes.js?') < idx.indexOf('js/ui/guide.js'), '読み込み順');
-      assert.ok(/var V = '33'/.test(sw));
+      assert.ok(/var V = '34'/.test(sw));
       var gcss = fs.readFileSync(path.join(ROOT, 'css', 'ui-guide.css'), 'utf8');
       assert.ok(/\.pd-notes-open\s*\{[^}]*min-height:\s*44px/.test(gcss) && /\.pd-notes-form \.pd-input\s*\{[^}]*min-height:\s*44px/.test(gcss), '44px');
     } finally {

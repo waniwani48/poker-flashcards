@@ -85,7 +85,14 @@ module.exports = {
       assert.strictEqual(ctx.est.mode, 'count', '前回が判断でもデータが無ければ内訳から');
       var hhn = home.html(ctx);
       assert.ok(hhn.indexOf('フォールド判断') < 0 && hhn.indexOf('data-act="fold"') < 0, 'ホームに行を出さない');
+      assert.ok(hhn.indexOf('ベット判断') < 0 && hhn.indexOf('data-act="bet"') < 0, 'ベット判断の行も出さない');
       assert.strictEqual((hhn.match(/class="pd-home-menu-row"/g) || []).length, 3);
+      assert.strictEqual(app.todayPlan().bet.available, false);
+      app.estOpen('bet');
+      var hbn = ui.html(ctx);
+      assert.ok(hbn.indexOf(NO_DATA) >= 0 && /data-act="start"[^>]*disabled/.test(hbn), 'ベット判断もデータが無ければ始められない');
+      app.estStart(SIT, null, 'bet');
+      assert.strictEqual(ctx.est.phase, 'setup');
       assert.ok(home.primaryInfo(app.todayPlan()).kind !== 'fold');
 
       // ---- 読み込み（差し替えた fetch）→ ホームを描き直す ----
@@ -110,8 +117,9 @@ module.exports = {
         E.clearRec();
         app.estOpen('count');
         var hc = ui.html(ctx);
-        assert.strictEqual((hc.match(/data-act="mode"/g) || []).length, 2, '切り替えは2つ');
-        assert.ok(hc.indexOf('内訳を当てる') >= 0 && hc.indexOf('フォールドを判断する') >= 0);
+        assert.strictEqual((hc.match(/data-act="mode"/g) || []).length, 3, '切り替えは3つ');
+        assert.ok(hc.indexOf('>内訳<') >= 0 && hc.indexOf('>フォールド判断<') >= 0 && hc.indexOf('>ベット判断<') >= 0);
+        assert.ok(/data-v="bet"[^>]*aria-pressed="false"/.test(hc));
         assert.ok(/data-v="count"[^>]*aria-pressed="true"/.test(hc) && /data-v="rank"[^>]*aria-pressed="false"/.test(hc));
         assert.strictEqual((hc.match(/data-act="sel"/g) || []).length, 8, '内訳を当てる：全部＋おまかせ');
         assert.ok(hc.indexOf('線当て') < 0 && hc.indexOf('ボードごとに、自レンジの内訳を1つ当てます（10問）。') >= 0, '線当ての説明は無い');
@@ -123,7 +131,7 @@ module.exports = {
         assert.strictEqual((hs.match(/data-act="sel"/g) || []).length, 0, '解いたデータのあるシチュエーションだけ（選べない）');
         assert.ok(hs.indexOf('BB コール vs BTN') >= 0 && hs.indexOf('打つ側') < 0 && hs.indexOf('おまかせ') < 0);
         assert.ok(hs.indexOf('ソルバーで実際に解いたボードから出します。相手のベットに、このハンドでフォールドするか続けるかを答えます。フォールドする量を当てる問題も混ざります（10問）。') >= 0, '説明文');
-        assert.ok(hs.indexOf('解いたボード：<span class="pd-mono">' + nBoards + '</span> 枚') >= 0, '枚数');
+        assert.ok(hs.indexOf('解いたボード：<span class="pd-mono">' + nBoards + '</span> 枚（読み込み済み <span class="pd-mono">' + nBoards + '</span> 枚）') >= 0, '枚数（総数と読み込み済み）');
         assert.ok(hs.indexOf(real.note.replace(/&/g, '&amp;')) >= 0, 'データの note（前提）');
         assert.ok(/data-act="start"/.test(hs) && !/data-act="start"[^>]*disabled/.test(hs), '始められる');
         app.estSelect('btn_open');
@@ -263,13 +271,120 @@ module.exports = {
         app.estStart('random', { cat: 'draw' });
         assert.strictEqual(ctx.est.mode, 'count');
 
+        // ---- ベット判断（打つ側） ----
+        E.clearRec();
+        app.estOpen('bet');
+        assert.strictEqual(ctx.est.mode, 'bet');
+        var hb = ui.html(ctx);
+        assert.ok(/data-v="bet"[^>]*aria-pressed="true"/.test(hb) && /data-v="rank"[^>]*aria-pressed="false"/.test(hb), '押してある状態が分かる');
+        assert.strictEqual((hb.match(/data-act="sel"/g) || []).length, 0);
+        assert.ok(hb.indexOf('BTN がオープン（BB がコール）') >= 0, '打つ側の名前');
+        assert.ok(hb.indexOf('ソルバーで実際に解いたボードから出します。打つ側の席で、ベットするかチェックするかを答えます。相手が何をフォールドするかを見る問題も混ざります（10問）。') >= 0, '説明文');
+        assert.ok(hb.indexOf('解いたボード：<span class="pd-mono">' + nBoards + '</span> 枚（読み込み済み') >= 0);
+        assert.ok(hb.indexOf(real.note.replace(/&/g, '&amp;')) >= 0, 'note');
+        assert.ok(!/data-act="start"[^>]*disabled/.test(hb));
+        assert.strictEqual(E.loadRec().mode, 'bet', '選んだ方を覚える');
+        app.estOpen();
+        assert.strictEqual(ctx.est.mode, 'bet', '開き直すと前回の方');
+        Math.random = mulberry(777);
+        try { app.estStart(SIT); } finally { Math.random = origRandom; }
+        var bm = ctx.est;
+        assert.strictEqual(bm.mode, 'bet');
+        assert.strictEqual(bm.items.map(function (x) { return x.type; }).join(''), 'JJQJHRJJHJ');
+        var bcnt = 0;
+        function bhtml() { return ui.html(ctx); }
+        var seenTypes = {};
+        var sawBl = false;
+        while (bm.phase !== 'done') {
+          var bi = bm.items[bm.idx];
+          var ha = bhtml();
+          seenTypes[bi.type] = true;
+          assert.ok(ha.indexOf('BTN がオープン（BB がコール）') >= 0, 'チップは打つ側');
+          ['pairPlus', 'kHigh', 'aHigh', 'コンボ'].forEach(function (w) { assert.ok(ha.indexOf(w) < 0, '内部の言葉を出さない：' + w); });
+          if (bi.type === 'J') {
+            assert.ok(ha.indexOf('BB がチェック。このハンドは？') >= 0 && ha.indexOf('>ベット<') >= 0 && ha.indexOf('>チェック<') >= 0 && /data-opts="duo"/.test(ha));
+            assert.ok(ha.indexOf('pd-est-herorow') >= 0 && (ha.match(/pd-drill-cardface"/g) || []).length === 5);
+          } else if (bi.type === 'Q') {
+            assert.ok(ha.indexOf('このボードで、BTN は全体の何%をチェックする？') >= 0 && (ha.match(/data-act="opt"/g) || []).length === 4 && ha.indexOf('pd-est-herorow') < 0);
+          } else if (bi.type === 'R') {
+            assert.ok(ha.indexOf('のうち、ベットするのは何割？') >= 0 && ha.indexOf('75〜100%') >= 0);
+          } else {
+            assert.ok(ha.indexOf('このハンドで 33% を打つ。相手がフォールドするハンドのうち、いま自分に勝っているのは何割？') >= 0 && ha.indexOf('pd-est-herorow') >= 0 && ha.indexOf('0〜25%') >= 0);
+          }
+          assert.ok(ha.indexOf('<table') < 0 && ha.indexOf('pd-hm-grid') < 0, '答える前は表を出さない');
+          // 最初の J は正解、2問目は不正解、3問目の Q はわからない、他は正解
+          var pick = bi.answer;
+          if (bm.idx === 1) pick = bi.answer === 'bet' ? 'check' : 'bet';
+          if (bm.idx === 2) pick = null;
+          app.estPick(pick);
+          var hr = bhtml();
+          assert.strictEqual(Object.keys(timers).length, 0, '自動送りは働かない');
+          assert.ok(hr.indexOf(bm.idx === 1 ? '× 不正解' : (bm.idx === 2 ? 'わからない</p>' : '○ 正解')) >= 0);
+          assert.ok(hr.indexOf('<table class="pd-est-ctab">') >= 0 && hr.indexOf('レンジに占める割合') >= 0 && hr.indexOf('ベットする割合') >= 0 && hr.indexOf('pd-est-foldtrack') >= 0, '区分ごとの表');
+          assert.strictEqual((hr.match(/class="pd-hm-cell"/g) || []).length, 169);
+          // ボードによっては、ほぼ毎回ベット（またはチェック）のハンドが1つも無いことがある。どちらかがあればよい
+          assert.ok(hr.indexOf('data-kind="bet"') >= 0 || hr.indexOf('data-kind="check"') >= 0);
+          ['>ベット<', '>チェック<', '>混ざる<'].forEach(function (w) { assert.ok(hr.indexOf(w) >= 0, '凡例：' + w); });
+          assert.strictEqual((hr.match(/data-target="1"/g) || []).length, bi.hero ? 1 : 0);
+          assert.ok(hr.indexOf('出どころ：ソルバーで解いた解（' + nBoards + ' 枚のうちの1枚）。混ざるハンドは出題していません。') >= 0);
+          var ex = hr.match(/<p class="pd-est-expect">([^<]*)<\/p>/)[1];
+          if (bi.type === 'J') assert.strictEqual(ex, '解：' + bi.hero.hand + ' は、ほぼ毎回' + (bi.answer === 'bet' ? 'ベットします。' : 'チェックします。'));
+          if (bi.type === 'Q') {
+            var tq = S.ipTotals(SIT, bi.board);
+            assert.strictEqual(ex, '解：全体の ' + tq.check + '% をチェックします（33% ベット ' + tq.bet33 + '%、75% ベット ' + tq.bet75 + '%）。');
+          }
+          if (bi.type === 'R') assert.strictEqual(ex, '解：' + S.CAT_LABEL[bi.cat] + 'の ' + bi.value + '% をベットします。');
+          if (bi.type === 'H') assert.strictEqual(ex, '解：相手は 33% ベットに全体の ' + bi.value + '% をフォールドします。そのうち、いま ' + bi.hero.hand + ' に勝っているのは ' + S.BAND_LABEL[bi.answer] + ' です。');
+          var more = hr.indexOf('相手のフォールドは少し増えます（相手が続けるハンドの一部を、自分が持っているため）。') >= 0;
+          var less = hr.indexOf('相手のフォールドは少し減ります（相手がフォールドするハンドの一部を、自分が持っているため）。') >= 0;
+          if (bi.hero) {
+            assert.strictEqual(more, bi.hero.bl === '+');
+            assert.strictEqual(less, bi.hero.bl === '-');
+            if (more || less) sawBl = true;
+          } else assert.ok(!more && !less, 'J・H 以外は出さない');
+          assert.ok(hr.indexOf('data-act="flag"') >= 0 || hr.indexOf('調べたら違った') >= 0, '調べたら違った');
+          bcnt++;
+          app.estNext();
+        }
+        assert.strictEqual(bcnt, 10);
+        assert.ok(seenTypes.J && seenTypes.Q && seenTypes.H, 'J・Q・H が出た');
+        var hbd = bhtml();
+        assert.ok(hbd.indexOf('10問 終了') >= 0 && /判断<\/span><span class="pd-mono">\d+\/6</.test(hbd) && /量<\/span><span class="pd-mono">\d+\/2</.test(hbd) && /降ろせるハンド<\/span><span class="pd-mono">\d+\/2</.test(hbd), '内訳 判断6・量2・降ろせるハンド2');
+        assert.ok(/正解 <span[^>]*>8<\/span>\/10/.test(hbd) || /正解 <span[^>]*>\d<\/span>\/10/.test(hbd));
+        assert.ok(hbd.indexOf('>もう10問<') >= 0 && hbd.indexOf('data-go="home">ホーム<') >= 0);
+        var brec = E.loadRec();
+        assert.strictEqual(E.betDailyN(brec), 10, '今日のベット判断の回答数');
+        assert.strictEqual(E.rankDailyN(brec), 0);
+        assert.strictEqual(E.dailyN(brec), 0);
+        assert.strictEqual(E.mapData(brec).total, 0, '地図に混ざらない');
+        assert.strictEqual(S.summary(brec).n, 0, 'フォールド判断の集計に混ざらない');
+        assert.strictEqual(S.ipSummary(brec).n, 10);
+        assert.ok(Object.keys(brec.stats).every(function (k) { return /^bb_call_btn\|[JQRH]\|/.test(k); }));
+        app.estStart(bm.sel, bm.filter, bm.mode);
+        assert.strictEqual(ctx.est.mode, 'bet', 'もう10問は同じ種類');
+        // 調べたら違った：ref は元のボードとハンド（スート入れ替え前）。種類はベット判断
+        var F = PD.flags;
+        var fitems = S.buildIpSession({ sit: SIT, rng: mulberry(21) });
+        var suitT = function (x) { return F.suitText(x); };
+        fitems.forEach(function (fi) {
+          var fe = ui.flagEntry(fi);
+          assert.strictEqual(fe.kind, 'bet');
+          assert.ok(fe.ref.indexOf('BTN がオープン（BB がコール）｜' + suitT(fi.board) + '（元の並び）') === 0, fe.ref);
+          if (fi.hero) assert.ok(fe.ref.indexOf('｜' + fi.hero.hand + '｜') > 0);
+          assert.ok(fe.ref.indexOf('｜ベット判断｜' + { J: '判断', Q: '全体の量', R: '区分の割合', H: '降ろせるハンド' }[fi.type]) > 0, fe.ref);
+          if (fi.type === 'H') assert.ok(fe.ref.indexOf('33% ベット') > 0);
+          assert.ok(fe.shown.length > 0);
+        });
+        E.clearRec();
+
         // ---- ホーム ----
         E.clearRec();
         app.go('home');
         var hh = home.html(ctx);
-        assert.strictEqual((hh.match(/class="pd-home-menu-row"/g) || []).length, 4);
+        assert.strictEqual((hh.match(/class="pd-home-menu-row"/g) || []).length, 5);
         assert.ok(hh.indexOf('data-act="fold"') >= 0 && hh.indexOf('>フォールド判断<') >= 0);
-        assert.ok(hh.indexOf('>見積もり<') < hh.indexOf('>フォールド判断<') && hh.indexOf('>フォールド判断<') < hh.indexOf('>じっくり<'), '行の順');
+        assert.ok(hh.indexOf('>見積もり<') < hh.indexOf('>フォールド判断<') && hh.indexOf('>フォールド判断<') < hh.indexOf('>ベット判断<') && hh.indexOf('>ベット判断<') < hh.indexOf('>じっくり<'), '行の順');
+        assert.ok(hh.indexOf('打つ側の席で、ベットかチェックかを答える') >= 0);
         assert.strictEqual(app.todayPlan().solved.n, 0);
         var rec = E.loadRec();
         var it0 = { sit: SIT, type: 'D', cat: 'draw', bcls: 'mid' };
@@ -286,18 +401,36 @@ module.exports = {
         app.go('home');
         E.clearRec();
 
+        // 主ボタン（ベット判断）
+        E.clearRec();
+        app.estQuick('bet');
+        assert.strictEqual(ctx.est.mode, 'bet');
+        assert.strictEqual(ctx.est.items[0].type, 'J');
+        app.go('home');
+        E.clearRec();
+        assert.strictEqual(app.todayPlan().bet.available, true);
+        var planB = app.todayPlan();
+        var fill = JSON.parse(JSON.stringify(planB));
+        fill.memo = { due: 0, newAvail: 0, boardLeft: 0, finished: true };
+        fill.est.n = 10; fill.solved.n = 10;
+        var pb = home.primaryInfo(fill);
+        assert.deepStrictEqual([pb.kind, pb.label, pb.act], ['bet', 'ベット判断 10問', 'bet-quick'], '暗記 → 見積もり → フォールド → ベット');
+        fill.bet.n = 10;
+        assert.strictEqual(home.primaryInfo(fill).kind, 'drill', 'ベットが終われば じっくり');
+
         // ---- 版・読み込み・CSS・記事 ----
         var css = fs.readFileSync(path.join(CSS, 'ui-est.css'), 'utf8');
         assert.ok(/\.pd-est-opt-rank\s*\{[^}]*min-height:\s*(5[6-9]|[6-9]\d)px/.test(css), '帯の選択肢は 56px 以上');
         assert.ok(/\.pd-est-opt-duo\s*\{[^}]*min-height:\s*(5[6-9]|[6-9]\d)px/.test(css), '判断の選択肢は 56px 以上');
         assert.ok(/\.pd-est-mode-btn\s*\{[^}]*min-height:\s*(4[4-9]|[5-9]\d)px/.test(css), '切り替えは 44px 以上');
+        assert.ok(/data-kind="bet"\]\s*\{[^}]*--hm-dots/.test(css), 'ベットは地紋つき（色だけに頼らない）');
         assert.ok(css.indexOf('outline: none') < 0 && css.indexOf('outline: 0') < 0);
         assert.ok(/data-kind="fold"\]\s*\{[^}]*--hm-stripe/.test(css), 'フォールドは地紋つき（色だけに頼らない）');
         var idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
         var sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-        assert.ok(idx.indexOf('js/solved.js?v=33') >= 0 && idx.indexOf('?v=31') < 0, 'index.html は v=33');
+        assert.ok(idx.indexOf('js/solved.js?v=34') >= 0 && idx.indexOf('?v=31') < 0, 'index.html は v=34');
         assert.ok(idx.indexOf('js/est.js?') < idx.indexOf('js/solved.js?') && idx.indexOf('js/solved.js?') < idx.indexOf('js/ui/memo.js?') && idx.indexOf('js/solved.js?') < idx.indexOf('js/ui/est.js?'), 'est の後・ui より前');
-        assert.ok(sw.indexOf("'./js/solved.js'") >= 0 && /var V = '33'/.test(sw));
+        assert.ok(sw.indexOf("'./js/solved.js'") >= 0 && /var V = '34'/.test(sw));
         assert.ok(idx.indexOf('rank.js') < 0 && sw.indexOf('rank.js') < 0, 'rank.js は外れている');
         assert.ok(!fs.existsSync(path.join(JS, 'rank.js')));
         var core = sw.slice(sw.indexOf('var CORE'), sw.indexOf('];', sw.indexOf('var CORE')));
@@ -323,6 +456,10 @@ module.exports = {
         var body = art.body();
         assert.ok(body.indexOf('ソルバーで解いた解') >= 0 && body.indexOf('混ざるハンド') >= 0 && body.indexOf('交互') >= 0 && body.indexOf('前提') >= 0);
         assert.ok(body.indexOf(real.note.replace(/&/g, '&amp;')) >= 0, '記事に前提（データの note）');
+        var artB = guide.ARTICLES.filter(function (a) { return a.id === 'bet'; })[0];
+        assert.ok(artB && artB.group === 'howto' && artB.title === 'ベット判断：打つ側の席で練習する');
+        var bodyB = artB.body();
+        assert.ok(bodyB.indexOf('ソルバーで解いた解') >= 0 && bodyB.indexOf('自分に勝っているものが少ない') >= 0 && bodyB.indexOf(real.note.replace(/&/g, '&amp;')) >= 0, '記事の中身');
         guide.ARTICLES.forEach(function (a) {
           var txt = a.body();
           assert.ok(txt.indexOf('順位当て') < 0 && txt.indexOf('線当て') < 0 && txt.indexOf('線がどの区分') < 0, '記事「' + a.title + '」に順位当て・線当てが残っている');

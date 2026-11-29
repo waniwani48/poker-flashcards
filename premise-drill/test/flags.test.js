@@ -49,6 +49,10 @@ module.exports = {
       var auto = F.add({ kind: 'solved', ref: 'BB コール vs BTN｜A♠7♥2♣（元の並び）｜K5s｜33% ベット｜判断', shown: '続ける' });
       assert.ok(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(auto.at));
       assert.strictEqual(F.list()[0].kind, 'solved');
+      var betE = F.add({ kind: 'bet', ref: 'BTN がオープン（BB がコール）｜A♠7♥2♣（元の並び）｜K5s｜ベット判断｜判断', shown: 'ベット' });
+      assert.strictEqual(betE.kind, 'bet');
+      assert.ok(F.toText().indexOf('［ベット判断］') >= 0, 'ベット判断の種類名');
+      F.remove(betE.at);
       // 同じ at でも別の記録は別の目印になる
       var s1 = F.add({ at: '2030-01-01T00:00:00.000Z', kind: 'memo', ref: 'a1', shown: '1' });
       var s2 = F.add({ at: '2030-01-01T00:00:00.000Z', kind: 'memo', ref: 'a2', shown: '2' });

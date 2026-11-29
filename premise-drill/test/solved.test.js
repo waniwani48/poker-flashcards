@@ -303,6 +303,363 @@ module.exports = {
     assert.strictEqual(su.byType[1].n, 3);
     assert.strictEqual(su.ok, res.filter(function (r) { return r.ok; }).length);
 
+    // ================= 打つ側（ベット判断）=================
+    var IPSIT = 'btn_open';
+    function countIp(board) {
+      var b = PD.cards.parseBoard(board).cards;
+      var blocked = {};
+      b.forEach(function (c) { blocked[c.r + c.s] = true; });
+      var w = E.weightsFor(IPSIT);
+      var n = 0;
+      PD.range.HAND_GRID.forEach(function (row) {
+        row.forEach(function (hand) {
+          if (!((w[hand] || 0) > 0)) return;
+          E.expand(hand).forEach(function (h) {
+            if (!blocked[h[0].r + h[0].s] && !blocked[h[1].r + h[1].s]) n++;
+          });
+        });
+      });
+      return n;
+    }
+    // 打つ側のコンボの一覧（状態 'c' で一度読んでから、本物の文字列を作る）
+    function ipCombos(board) {
+      var n = countIp(board);
+      var o = { v: 2, sit: SIT, ipSit: IPSIT, note: 'x', boards: {} };
+      o.boards[board] = { n: 0, ipn: n, ips: new Array(n + 1).join('c'), r: [] };
+      S.setData(SIT, o);
+      return S.decodeIp(SIT, board).combos;
+    }
+    // stFn(c,i) -> 'B'|'b'|'c'|'C'、ahFn(c,i,size) -> '0123?'、blFn(c,i,size) -> '+-='
+    function mkIpBoard(board, stFn, ahFn, blFn, over) {
+      var combos = ipCombos(board);
+      var n = combos.length;
+      var m = mkBoard(board, mixState);
+      var rr = m.r.map(function (r) {
+        return {
+          size: r.size, fold: r.fold, call: r.call, raise: r.raise, cats: r.cats, s: r.s,
+          ah: combos.map(function (c, i) { return (ahFn || function (c2, i2) { return '0123'.charAt(i2 % 4); })(c, i, r.size); }).join(''),
+          bl: combos.map(function (c, i) { return (blFn || function (c2, i2) { return '+-='.charAt(i2 % 3); })(c, i, r.size); }).join('')
+        };
+      });
+      var o = {
+        n: m.n, expl: 0.4, ip: [52.2, 35.1, 12.7], ipn: n,
+        ips: combos.map(function (c, i) { return (stFn || function (c2, i2) { return 'BbcC'.charAt((i2 * 5 + (c2.cat === 'pairPlus' ? 1 : 0)) % 4); })(c, i); }).join(''),
+        ipc: { rest: [23.3, 52.6], kHigh: [15.7, 34.1], aHigh: [20.2, 30.2], draw: [8.1, 64.5], pairPlus: [32.7, 57.8] },
+        r: rr
+      };
+      if (over) over(o);
+      return o;
+    }
+    function buildIp(boards, stFn, ahFn, blFn, over) {
+      var obj = { v: 2, sit: SIT, ipSit: IPSIT, builtAt: '2026-11-29', note: 'テスト用の前提', boards: {} };
+      boards.forEach(function (b) { obj.boards[b] = mkIpBoard(b, stFn, ahFn, blFn, over); });
+      S.setData(SIT, obj);
+      return obj;
+    }
+
+    // ---- decodeIp：並び・数 ----
+    var ipObj = buildIp(['Ks7h2c']);
+    var di = S.decodeIp(SIT, 'Ks7h2c');
+    assert.ok(di && di.combos.length === countIp('Ks7h2c') && di.combos.length === ipObj.boards['Ks7h2c'].ipn, '打つ側のコンボ数が ipn と一致');
+    var ipOrder = [];
+    di.combos.forEach(function (c) { if (ipOrder[ipOrder.length - 1] !== c.hand) ipOrder.push(c.hand); });
+    var ipPos = ipOrder.map(function (h) { return grid.indexOf(h); });
+    assert.ok(ipPos.every(function (x, i) { return i === 0 || x > ipPos[i - 1]; }), 'HAND_GRID の行→列の順');
+    var wIp = E.weightsFor(IPSIT);
+    assert.ok(ipOrder.every(function (h) { return wIp[h] > 0; }), '重み > 0 のハンドだけ');
+    assert.strictEqual(di.combos[0].cards, PD.cards.fmt(E.expand(ipOrder[0])[0]), '同じハンド内は expand の順');
+    di.combos.forEach(function (c, i) {
+      assert.ok(!/Ks|7h|2c/.test(c.cards));
+      assert.strictEqual(c.st, ipObj.boards['Ks7h2c'].ips.charAt(i), '状態は ips の並び');
+      assert.strictEqual(c.ah[33], ipObj.boards['Ks7h2c'].r[0].ah.charAt(i));
+      assert.strictEqual(c.bl[75], ipObj.boards['Ks7h2c'].r[1].bl.charAt(i));
+      assert.ok(c.cat);
+    });
+    // ipn が合わなければ null。そのボードは打つ側から外れるが、フォールド判断では使える
+    var ipBad = buildIp(['Ks7h2c', 'As7h2c', 'Ad9s6s']);
+    ipBad.boards['As7h2c'].ipn += 1;
+    S.setData(SIT, ipBad);
+    assert.strictEqual(S.decodeIp(SIT, 'As7h2c'), null, 'ipn 不一致は null');
+    assert.deepStrictEqual(S.boardIdsIp(SIT), ['Ks7h2c', 'Ad9s6s']);
+    assert.ok(S.decode(SIT, 'As7h2c'), 'フォールド判断の側は落とさない');
+    assert.strictEqual(S.count(SIT), 3);
+    for (i = 0; i < 40; i++) assert.ok(S.makeIpItem({ type: 'J', sit: SIT }, mulberry(i)).board !== 'As7h2c');
+    var ipBad2 = buildIp(['Ks7h2c']);
+    ipBad2.boards['Ks7h2c'].ips = ipBad2.boards['Ks7h2c'].ips.slice(1);
+    S.setData(SIT, ipBad2);
+    assert.strictEqual(S.decodeIp(SIT, 'Ks7h2c'), null, 'ips の長さが違えば null');
+    assert.strictEqual(S.makeIpItem({ type: 'J', sit: SIT }, mulberry(1)), null);
+    S.setData(SIT, { v: 1, boards: { 'Ks7h2c': mkBoard('Ks7h2c', mixState) } });
+    assert.strictEqual(S.decodeIp(SIT, 'Ks7h2c'), null, 'v1（打つ側の項目なし）は null');
+    assert.strictEqual(S.decodeIp(SIT, 'nosuch'), null);
+    assert.strictEqual(S.decodeIp('nosuch', 'Ks7h2c'), null);
+
+    // ---- ipCellView ----
+    var allIp = function (ch) { return function () { return ch; }; };
+    var inIp = {};
+    buildIp(['Ks7h2c'], allIp('B'));
+    S.decodeIp(SIT, 'Ks7h2c').combos.forEach(function (c) { inIp[c.hand] = true; });
+    var cvi = S.ipCellView(S.decodeIp(SIT, 'Ks7h2c'), 'AKs');
+    assert.strictEqual(cvi.length, 169, '169個');
+    assert.deepStrictEqual(cvi.map(function (c) { return c.hand; }), grid);
+    cvi.forEach(function (c) {
+      if (inIp[c.hand]) assert.ok(c.kind === 'bet' && !c.part, c.hand);
+      else assert.strictEqual(c.kind, 'none');
+    });
+    assert.strictEqual(cvi.filter(function (c) { return c.target; }).length, 1);
+    buildIp(['Ks7h2c'], allIp('C'));
+    cvi = S.ipCellView(S.decodeIp(SIT, 'Ks7h2c'), null);
+    assert.ok(cvi.filter(function (c) { return inIp[c.hand]; }).every(function (c) { return c.kind === 'check' && !c.part; }), 'C だけ＝チェック');
+    assert.ok(cvi.every(function (c) { return !c.target; }));
+    buildIp(['Ks7h2c'], allIp('c'));
+    cvi = S.ipCellView(S.decodeIp(SIT, 'Ks7h2c'), null);
+    assert.ok(cvi.filter(function (c) { return inIp[c.hand]; }).every(function (c) { return c.kind === 'check' && c.part; }), 'c（0.33）＝混ざる');
+    buildIp(['Ks7h2c'], allIp('b'));
+    cvi = S.ipCellView(S.decodeIp(SIT, 'Ks7h2c'), null);
+    assert.ok(cvi.filter(function (c) { return inIp[c.hand]; }).every(function (c) { return c.part; }), 'b（0.67）＝混ざる（0.75 未満）');
+    var b88 = 0;
+    buildIp(['Ks7h2c'], function (c) { if (c.hand !== '88') return 'B'; return (b88++ % 6) < 3 ? 'B' : 'C'; });
+    cvi = S.ipCellView(S.decodeIp(SIT, 'Ks7h2c'), null);
+    assert.ok(cvi.filter(function (c) { return c.hand === '88'; })[0].part === true, '半々は混ざる');
+    assert.deepStrictEqual(S.ipCellView(null, null).map(function (c) { return c.kind; }).filter(function (k) { return k !== 'none'; }), []);
+
+    // ---- J ----
+    var IPB = ['Ks7h2c', 'As7h2c', 'Ad9s6s', 'Jc8d3h'];
+    var ipMix = buildIp(IPB);
+    var jBet = 0;
+    var jChk = 0;
+    for (i = 0; i < 400; i++) {
+      var jt = S.makeIpItem({ type: 'J', sit: SIT }, mulberry(i));
+      assert.ok(jt && jt.type === 'J' && jt.sit === SIT && jt.ipSit === IPSIT);
+      assert.strictEqual(jt.q, 'BB がチェック。このハンドは？');
+      assert.deepStrictEqual(jt.opts, ['bet', 'check']);
+      var jd = S.decodeIp(SIT, jt.board).combos.filter(function (c) { return c.cards === jt.hero.cards; })[0];
+      assert.ok(jd && 'BC'.indexOf(jd.st) >= 0, '状態は B か C だけ');
+      assert.strictEqual(jt.answer, jd.st === 'B' ? 'bet' : 'check', '正解は状態と一致');
+      assert.strictEqual(jt.hero.bl, jd.bl[33]);
+      assert.strictEqual(jt.cat, jd.cat);
+      var jinv = {};
+      Object.keys(jt.display.map).forEach(function (k) { jinv[jt.display.map[k]] = k; });
+      assert.strictEqual(S.swapSuits(jt.display.board, jinv), jt.board);
+      assert.strictEqual(S.swapSuits(jt.display.hero, jinv), jt.hero.cards);
+      if (jt.answer === 'bet') jBet++; else jChk++;
+    }
+    assert.ok(jBet > 150 && jChk > 150, '半々ほど：' + jBet + '/' + jChk);
+    buildIp(IPB, allIp('B'));
+    for (i = 0; i < 30; i++) assert.strictEqual(S.makeIpItem({ type: 'J', sit: SIT }, mulberry(i)).answer, 'bet', 'C が無ければベット側');
+    buildIp(IPB, allIp('C'));
+    for (i = 0; i < 30; i++) assert.strictEqual(S.makeIpItem({ type: 'J', sit: SIT }, mulberry(i)).answer, 'check');
+    buildIp(['Ks7h2c'], function (c, k) { return k % 2 ? 'b' : 'c'; });
+    assert.strictEqual(S.makeIpItem({ type: 'J', sit: SIT }, mulberry(1)), null, 'B も C も無ければ出さない');
+
+    // ---- Q ----
+    buildIp(IPB);
+    for (i = 0; i < 60; i++) {
+      var qt = S.makeIpItem({ type: 'Q', sit: SIT }, mulberry(i));
+      assert.strictEqual(qt.type, 'Q');
+      assert.strictEqual(qt.q, 'このボードで、BTN は全体の何%をチェックする？');
+      assert.strictEqual(qt.opts.length, 4);
+      assert.ok(qt.opts.indexOf(qt.answer) >= 0 && Math.abs(qt.answer - 52.2) <= 2.5 + 1e-9);
+      assert.ok(qt.opts.every(function (o) { return o >= 0 && o <= 100 && o % 5 === 0; }));
+      assert.ok(qt.display && !qt.display.hero);
+    }
+
+    // ---- R ----
+    var rCats = {};
+    for (i = 0; i < 200; i++) {
+      var rt = S.makeIpItem({ type: 'R', sit: SIT }, mulberry(i));
+      assert.strictEqual(rt.type, 'R');
+      var rv = ipMix.boards[rt.board].ipc[rt.cat];
+      assert.ok(rv[0] >= 8);
+      [25, 50, 75].forEach(function (e) { assert.ok(Math.abs(rv[1] - e) >= 4, '境目から 4pt 以上：' + rt.cat + ' ' + rv[1]); });
+      assert.strictEqual(rt.answer, BAND(rv[1]));
+      assert.deepStrictEqual(rt.opts, ['0-25', '25-50', '50-75', '75-100']);
+      assert.strictEqual(rt.q, S.CAT_LABEL[rt.cat] + 'のうち、ベットするのは何割？');
+      rCats[rt.cat] = true;
+    }
+    assert.ok(Object.keys(rCats).length >= 3, 'ばらける：' + Object.keys(rCats));
+    buildIp(IPB, null, null, null, function (o) { o.ipc = { rest: [30, 25], kHigh: [10, 50], aHigh: [5, 10], draw: [10, 74], pairPlus: [45, 77] }; });
+    for (i = 0; i < 20; i++) assert.strictEqual(S.makeIpItem({ type: 'R', sit: SIT }, mulberry(i)).type, 'Q', '聞ける区分が無ければ Q');
+    buildIp(IPB, null, null, null, function (o) { o.ipc = { rest: [30, 98], kHigh: [7.9, 90], aHigh: [10, 52], draw: [10, 22.5], pairPlus: [42.1, 10] }; });
+    for (i = 0; i < 60; i++) { var rc = S.makeIpItem({ type: 'R', sit: SIT }, mulberry(i)); assert.ok(rc.cat === 'rest' || rc.cat === 'pairPlus', rc.cat); }
+
+    // ---- H ----
+    var BANDS4 = ['0-25', '25-50', '50-75', '75-100'];
+    buildIp(IPB, null, function (c, k) { return '0123?'.charAt((k * 3 + (c.cat === 'pairPlus' ? 0 : 1)) % 5); });
+    var hPair = 0;
+    var hN = 600;
+    for (i = 0; i < hN; i++) {
+      var ht = S.makeIpItem({ type: 'H', sit: SIT }, mulberry(i));
+      assert.strictEqual(ht.type, 'H');
+      assert.strictEqual(ht.size, 33);
+      assert.strictEqual(ht.q, 'このハンドで 33% を打つ。相手がフォールドするハンドのうち、いま自分に勝っているのは何割？');
+      assert.deepStrictEqual(ht.opts, BANDS4);
+      var hd = S.decodeIp(SIT, ht.board).combos.filter(function (c) { return c.cards === ht.hero.cards; })[0];
+      assert.ok('0123'.indexOf(hd.ah[33]) >= 0 && hd.ah[33] !== '?', '? は出さない');
+      assert.strictEqual(ht.answer, BANDS4[Number(hd.ah[33])]);
+      assert.strictEqual(ht.value, 38.4, '全体のフォールド量');
+      assert.strictEqual(ht.hero.bl, hd.bl[33]);
+      if (ht.hero.cat === 'pairPlus') hPair++;
+    }
+    assert.ok(hPair / hN < 0.3, 'pairPlus は2割前後に抑える：' + (hPair / hN).toFixed(2));
+    assert.ok(hPair / hN > 0.05, 'pairPlus も出る：' + (hPair / hN).toFixed(2));
+    buildIp(['Ks7h2c'], null, allIp('?'));
+    assert.strictEqual(S.makeIpItem({ type: 'H', sit: SIT }, mulberry(1)), null, '全部 ? なら出さない');
+    // ah・bl が壊れていたら、その分は出さない／出ない
+    buildIp(['Ks7h2c'], null, null, null, function (o) { o.r[0].ah = o.r[0].ah.slice(1); o.r[0].bl = 'x'; });
+    var brk = S.decodeIp(SIT, 'Ks7h2c');
+    assert.ok(brk && brk.combos.every(function (c) { return c.ah[33] === '?' && c.bl[33] === '='; }));
+    assert.strictEqual(S.makeIpItem({ type: 'H', sit: SIT }, mulberry(1)), null);
+
+    // ---- buildIpSession ----
+    buildIp(IPB);
+    var ises = S.buildIpSession({ sit: SIT, rng: mulberry(5) });
+    assert.strictEqual(ises.length, 10);
+    assert.strictEqual(ises.map(function (x) { return x.type; }).join(''), 'JJQJHRJJHJ', '並び');
+    for (var sd2 = 0; sd2 < 30; sd2++) {
+      var s3 = S.buildIpSession({ sit: SIT, n: 10, rng: mulberry(sd2) });
+      assert.strictEqual(s3.length, 10);
+      for (i = 1; i < s3.length; i++) assert.notStrictEqual(s3[i].board, s3[i - 1].board);
+    }
+    assert.strictEqual(S.buildIpSession({ sit: SIT, n: 4, rng: mulberry(1) }).length, 4);
+    var sig = function (x) { return x.board + x.type + (x.hero ? x.hero.cards : '') + x.display.board; };
+    assert.deepStrictEqual(S.buildIpSession({ sit: SIT, rng: mulberry(9) }).map(sig), S.buildIpSession({ sit: SIT, rng: mulberry(9) }).map(sig), '同じ種で同じ出題');
+    S.setData(SIT, { v: 1, boards: {} });
+    assert.deepStrictEqual(S.buildIpSession({ sit: SIT, rng: mulberry(5) }), []);
+
+    // ---- 記録：他の集計に混ざらない ----
+    buildIp(IPB);
+    var brecs = E.emptyRec();
+    var bitems = S.buildIpSession({ sit: SIT, rng: mulberry(3) });
+    bitems.forEach(function (it2, k) { brecs = E.recordAnswer(brecs, it2, { ok: k % 2 === 0, unknown: false }, 1000, '2026-11-29'); });
+    assert.ok(Object.keys(brecs.stats).every(function (k) { return /^bb_call_btn\|[JQRH]\|/.test(k); }));
+    assert.strictEqual(E.statKey(bitems[0]), [SIT, 'J', bitems[0].cat, bitems[0].bcls].join('|'));
+    assert.strictEqual(E.statKey(bitems[2]).split('|')[1], 'Q');
+    assert.strictEqual(E.mapData(brecs).total, 0);
+    assert.ok(E.catSummary(brecs).every(function (c) { return c.n === 0; }));
+    assert.strictEqual(E.hasRecords(brecs), false);
+    assert.strictEqual(E.catWeights(brecs), null);
+    assert.strictEqual(S.summary(brecs).n, 0, 'フォールド判断の集計に混ざらない');
+    assert.strictEqual(S.ipSummary(brecs).n, 10);
+    assert.deepStrictEqual([S.ipSummary(brecs).ok, S.ipSummary(brecs).pct], [5, 50]);
+    assert.strictEqual(E.betDailyN(brecs, '2026-11-29'), 10, '専用の今日の回答数');
+    assert.strictEqual(E.rankDailyN(brecs, '2026-11-29'), 0);
+    assert.strictEqual(E.dailyN(brecs, '2026-11-29'), 0);
+    var withFold = E.recordAnswer(brecs, S.buildSession({ sit: SIT, rng: mulberry(3) })[0], { ok: true }, 1000, '2026-11-29');
+    assert.strictEqual(S.ipSummary(withFold).n, 10, 'フォールド判断は ipSummary に入らない');
+    assert.strictEqual(S.summary(withFold).n, 1);
+    var bsu = S.summarize(bitems, bitems.map(function () { return { ok: true, unknown: false }; }));
+    assert.deepStrictEqual(bsu.byType.map(function (g) { return g.label + g.n; }), ['判断6', '量2', '降ろせるハンド2']);
+    assert.strictEqual(bsu.ok, 10);
+    assert.strictEqual(S.summarize(S.buildSession({ sit: SIT, rng: mulberry(3) }), []).byType.length, 0, 'フォールド判断の集計は今まで通り');
+
+    // ---- 分割ファイルの読み込み ----
+    function okRes2(obj) { return { ok: true, json: function () { return Promise.resolve(obj); } }; }
+    var chunkObjs = {};
+    ['k0', 'k1', 'k2'].forEach(function (k, ci) {
+      var bs = [IPB[ci]];
+      var o = { v: 2, sit: SIT, ipSit: IPSIT, note: 'チャンクの前提', boards: {} };
+      bs.forEach(function (b) { o.boards[b] = mkIpBoard(b); });
+      chunkObjs['bb_call_btn.' + ci + '.json'] = o;
+    });
+    var chunkIdx = { v: 2, sits: { bb_call_btn: { file: 'bb_call_btn.json', chunks: [
+      { file: 'bb_call_btn.0.json', boards: 1 }, { file: 'bb_call_btn.1.json', boards: 1 }, { file: 'bb_call_btn.2.json', boards: 1 } ],
+      boards: 3, ipSit: IPSIT, stamp: 987, note: '索引の前提' } } };
+    var urls = [];
+    S.setData(SIT, null);
+    S.setFetch(function (url) {
+      urls.push(url);
+      if (/index\.json/.test(url)) return Promise.resolve(okRes2(chunkIdx));
+      var f = url.replace(/\?.*$/, '').replace(/^.*\//, '');
+      return chunkObjs[f] ? Promise.resolve(okRes2(chunkObjs[f])) : Promise.resolve({ ok: false });
+    });
+    var cp = S.load(SIT, function () { return 0.5; }).then(function (ok) {
+      assert.strictEqual(ok, true);
+      var files = urls.filter(function (u) { return !/index/.test(u); });
+      assert.strictEqual(files.length, 1, 'まず1つだけ読む');
+      assert.ok(/bb_call_btn\.1\.json\?d=987$/.test(files[0]), '乱数で選んだ分割に ?d=<stamp>：' + files[0]);
+      assert.ok(files[0].indexOf('bb_call_btn.json') < 0, '旧版のファイルは読まない');
+      assert.strictEqual(S.count(SIT), 3, '総数は索引');
+      assert.strictEqual(S.loadedCount(SIT), 1);
+      assert.deepStrictEqual(S.boardIds(SIT), [IPB[1]]);
+      assert.deepStrictEqual(S.boardIdsIp(SIT), [IPB[1]]);
+      assert.strictEqual(S.note(SIT), 'チャンクの前提');
+      assert.strictEqual(S.ipSit(SIT), IPSIT);
+      assert.ok(S.makeIpItem({ type: 'J', sit: SIT }, mulberry(1)).board === IPB[1], '出題は読み込み済みだけから');
+      return S.loadMore(SIT, function () { return 0; });
+    }).then(function (ok) {
+      assert.strictEqual(ok, true);
+      var files = urls.filter(function (u) { return !/index/.test(u); });
+      assert.strictEqual(files.length, 2);
+      assert.ok(/bb_call_btn\.0\.json\?d=987$/.test(files[1]), '読んでいないものから：' + files[1]);
+      assert.strictEqual(S.loadedCount(SIT), 2);
+      assert.strictEqual(S.count(SIT), 3);
+      return S.loadMore(SIT);
+    }).then(function (ok) {
+      assert.strictEqual(ok, true);
+      assert.strictEqual(S.loadedCount(SIT), 3);
+      assert.deepStrictEqual(S.boardIds(SIT).slice().sort(), IPB.slice(0, 3).sort());
+      var before = urls.length;
+      return S.loadMore(SIT).then(function (ok2) {
+        assert.strictEqual(ok2, false, '全部読んだら何もしない');
+        assert.strictEqual(urls.length, before, '通信もしない');
+      });
+    }).then(function () {
+      // 同時に2回呼んでも同じ分割を二重に読まない
+      S.setData(SIT, null);
+      urls.length = 0;
+      return S.load(SIT, function () { return 0; });
+    }).then(function () {
+      var a1 = S.loadMore(SIT, function () { return 0; });
+      var a2 = S.loadMore(SIT, function () { return 0; });
+      return Promise.all([a1, a2]);
+    }).then(function (rs) {
+      var files = urls.filter(function (u) { return !/index/.test(u); });
+      assert.strictEqual(files.length, 3, '読んだのは3ファイル（load 1＋loadMore 2）。重複なし：' + files.join(','));
+      assert.strictEqual(new Set(files).size, 3);
+      assert.strictEqual(S.loadedCount(SIT), 3);
+      // 失敗した分割は false。読み込み済みはそのまま
+      S.setData(SIT, null);
+      S.setFetch(function (url) {
+        if (/index\.json/.test(url)) return Promise.resolve(okRes2(chunkIdx));
+        return /\.0\.json/.test(url) ? Promise.resolve(okRes2(chunkObjs['bb_call_btn.0.json'])) : Promise.reject(new Error('offline'));
+      });
+      return S.load(SIT, function () { return 0; });
+    }).then(function (ok) {
+      assert.strictEqual(ok, true);
+      return S.loadMore(SIT);
+    }).then(function (ok) {
+      assert.strictEqual(ok, false, '通信失敗は false（reject しない）');
+      assert.strictEqual(S.loadedCount(SIT), 1);
+      // 旧形式の索引（chunks 無し）は file を読む。loadMore は何もしない
+      S.setData(SIT, null);
+      var u2 = [];
+      S.setFetch(function (url) {
+        u2.push(url);
+        if (/index\.json/.test(url)) return Promise.resolve(okRes2({ v: 1, sits: { bb_call_btn: { file: 'bb_call_btn.json', boards: 4, stamp: 5 } } }));
+        return Promise.resolve(okRes2(JSON.parse(JSON.stringify(mixObj))));
+      });
+      return S.load(SIT).then(function (ok3) {
+        assert.strictEqual(ok3, true);
+        assert.ok(/bb_call_btn\.json\?d=5$/.test(u2[1]));
+        assert.strictEqual(S.count(SIT), 4);
+        assert.strictEqual(S.loadedCount(SIT), 4);
+        return S.loadMore(SIT);
+      }).then(function (ok4) {
+        assert.strictEqual(ok4, false);
+        assert.strictEqual(u2.length, 2, '旧形式は追加の通信なし');
+        S.setData(SIT, null);
+        assert.strictEqual(S.loadedCount(SIT), 0);
+        S.setFetch(null);
+        return S.loadMore(SIT);
+      });
+    }).then(function (ok) {
+      assert.strictEqual(ok, false, 'データが無ければ何もしない');
+      S.setFetch(null);
+      S.setData(SIT, null);
+    });
+
+    return cp.then(function () {
     // ---- 読み込み（fetch は差し替え） ----
     var calls = [];
     var data = JSON.parse(JSON.stringify(mixObj));
@@ -366,10 +723,48 @@ module.exports = {
         });
       });
       assert.strictEqual(S.count(SIT), ids.length, '全ボードが使える');
+      // ---- 実物（打つ側）：索引に載っている全分割 ----
+      var ent = idx.sits[SIT];
+      assert.ok(Array.isArray(ent.chunks) && ent.chunks.length >= 1, '索引は分割つき');
+      assert.strictEqual(ent.chunks.reduce(function (a, c) { return a + c.boards; }, 0), ent.boards, '分割のボード数の合計が総数');
+      assert.ok(typeof ent.ipSit === 'string' && E.sitById(ent.ipSit), '打つ側の席が登録簿にある');
+      var allChunk = { v: 2, boards: {}, note: '' };
+      var seenIp = {};
+      ent.chunks.forEach(function (ch) {
+        var co = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'solved', ch.file), 'utf8'));
+        assert.strictEqual(Object.keys(co.boards).length, ch.boards, ch.file + ' のボード数');
+        Object.keys(co.boards).forEach(function (b) {
+          assert.ok(!seenIp[b], b + ' が分割をまたいで重複していない');
+          seenIp[b] = true;
+          allChunk.boards[b] = co.boards[b];
+          var info = co.boards[b];
+          assert.strictEqual(typeof info.ipn, 'number');
+          assert.strictEqual(info.ips.length, info.ipn, b + ' の ips の長さ');
+          assert.ok(/^[BbcC]+$/.test(info.ips), b + ' の ips は BbcC だけ');
+          info.r.forEach(function (r) {
+            assert.strictEqual(r.ah.length, info.ipn, b + ' ' + r.size + ' の ah の長さ');
+            assert.ok(/^[0123?]+$/.test(r.ah), b + ' の ah は 0123? だけ');
+            assert.strictEqual(r.bl.length, info.ipn, b + ' ' + r.size + ' の bl の長さ');
+            assert.ok(/^[+\-=]+$/.test(r.bl), b + ' の bl は +-= だけ');
+          });
+          var shareSum = 0;
+          Object.keys(info.ipc).forEach(function (c) { shareSum += info.ipc[c][0]; });
+          assert.ok(shareSum >= 99 && shareSum <= 101, b + ' の ipc のレンジ比の合計 ' + shareSum);
+          var ipSum = info.ip[0] + info.ip[1] + info.ip[2];
+          assert.ok(ipSum >= 99 && ipSum <= 101, b + ' の ip の合計 ' + ipSum);
+        });
+      });
+      S.setData(SIT, Object.assign({ ipSit: ent.ipSit, note: ent.note }, allChunk));
+      Object.keys(allChunk.boards).forEach(function (b) { assert.ok(S.decodeIp(SIT, b), b + ' が decodeIp できる'); });
+      assert.strictEqual(S.boardIdsIp(SIT).length, ent.boards, '全ボードが打つ側でも使える');
+      var ris = S.buildIpSession({ sit: SIT, rng: mulberry(12) });
+      assert.strictEqual(ris.length, 10);
+      assert.strictEqual(ris.map(function (x) { return x.type; }).join(''), 'JJQJHRJJHJ');
       // 実物で出題も回る
       var rs = S.buildSession({ sit: SIT, rng: mulberry(11) });
       assert.strictEqual(rs.length, 10);
     });
     return p.then(function () { S.setFetch(null); delete PD.solved; });
+    });
   }
 };

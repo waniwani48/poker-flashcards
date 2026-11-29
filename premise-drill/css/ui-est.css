@@ -313,8 +313,8 @@
 /* ---------- フォールド判断（解いたボード） ---------- */
 .pd-est-modes {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
   margin: var(--gap-1) 0 var(--gap-2);
 }
 
@@ -323,6 +323,9 @@
   justify-content: center;
   text-align: center;
   line-height: 1.3;
+  padding: 0 1px;
+  font-size: 13px;
+  white-space: nowrap;
 }
 
 .pd-est-herolabel {
@@ -389,6 +392,36 @@
 .pd-hm-legend li[data-k="target"]::before { border: 2px solid var(--ink); }
 
 .pd-est-rankgrid .pd-hm-legend li[data-k="part"]::before { background: linear-gradient(135deg, var(--hm-fold) 0 50%, var(--hm-keep) 50% 100%); border-color: var(--line-strong); }
+
+/* 13×13：ベット／チェック（ベット判断）。フォールド判断の斜線とは別に、ベットは点の地紋＋赤系、チェックは地紋なしの灰色 */
+.pd-est-betgrid {
+  --hm-bet: color-mix(in srgb, var(--act-raise) 55%, var(--surface));
+  --hm-check: color-mix(in srgb, var(--mute) 22%, var(--surface));
+  --hm-dots: radial-gradient(circle, rgba(255, 255, 255, 0.55) 0 1px, transparent 1.5px) 0 0 / 5px 5px;
+}
+
+.pd-hm-cell[data-kind="bet"] {
+  background: var(--hm-dots), var(--hm-bet);
+  color: #fff;
+  font-weight: 700;
+}
+
+.pd-hm-cell[data-kind="check"] {
+  background: var(--hm-check);
+  color: var(--ink);
+}
+
+.pd-hm-cell[data-kind="check"][data-part="1"] {
+  background: linear-gradient(135deg, var(--hm-bet) 0 50%, var(--hm-check) 50% 100%);
+}
+
+.pd-hm-legend li[data-k="bet"]::before { background: var(--hm-dots), var(--hm-bet); border-color: var(--line-strong); }
+.pd-hm-legend li[data-k="check"]::before { background: var(--hm-check); }
+.pd-est-betgrid .pd-hm-legend li[data-k="part"]::before { background: linear-gradient(135deg, var(--hm-bet) 0 50%, var(--hm-check) 50% 100%); border-color: var(--line-strong); }
+
+.pd-est-bl {
+  margin: 0 0 var(--gap-1);
+}
 
 /* 区分ごとの表：割合とフォールドする割合（横棒つき） */
 .pd-est-ctab {

@@ -1,8 +1,8 @@
 // premise-drill: PD.ui.home。練習タブ（ホーム）。
-// 上から：（再開カード）→ 主ボタン1つ → 今日のメニュー（暗記／見積もり／フォールド判断／じっくり）→ 弱点マップの入口 →（レンジ表の案内）。
-// フォールド判断は、解いたデータ（PD.solved）を読み込めている端末だけ（plan.solved.available）。無ければ行も主ボタンの段も出ない。
+// 上から：（再開カード）→ 主ボタン1つ → 今日のメニュー（暗記／見積もり／フォールド判断／ベット判断／じっくり）→ 弱点マップの入口 →（レンジ表の案内）。
+// フォールド判断・ベット判断は、解いたデータ（PD.solved）を読み込めている端末だけ（plan.solved.available／plan.bet.available）。無ければ行も主ボタンの段も出ない。
 // 主ボタンは「今日まだ終わっていない最初のメニュー」を始める。状態は ctx 経由のみ（todayPlan は PD.app から）。
-// 出題開始は ctx.next()、暗記は ctx.memoStart()、見積もりは ctx.estQuick('count')／ctx.estOpen('count')、フォールド判断は ctx.estQuick('rank')／ctx.estOpen('rank')。
+// 出題開始は ctx.next()、暗記は ctx.memoStart()、見積もりは ctx.estQuick('count')／ctx.estOpen('count')、フォールド判断は ctx.estQuick('rank')／ctx.estOpen('rank')、ベット判断は ctx.estQuick('bet')／ctx.estOpen('bet')。
 var root = typeof window !== 'undefined' ? window : globalThis;
 var PD = root.PD = root.PD || {};
 PD.ui = PD.ui || {};
@@ -22,7 +22,7 @@ PD.ui.home = (function () {
     if (PD.app && typeof PD.app.todayPlan === 'function') {
       try { return PD.app.todayPlan(); } catch (e) { /* 既定値へ */ }
     }
-    return { memo: { due: 0, newAvail: 0, boardLeft: 0, finished: false }, est: { n: 0, max: EST_N }, solved: { n: 0, max: EST_N, available: false }, drill: { committedToday: 0 }, live: { n: 0, max: 3 } };
+    return { memo: { due: 0, newAvail: 0, boardLeft: 0, finished: false }, est: { n: 0, max: EST_N }, solved: { n: 0, max: EST_N, available: false }, bet: { n: 0, max: EST_N, available: false }, drill: { committedToday: 0 }, live: { n: 0, max: 3 } };
   }
 
   function memoLeft(plan) {
@@ -43,6 +43,13 @@ PD.ui.home = (function () {
     return (Number(e.n) || 0) >= (Number(e.max) || EST_N);
   }
 
+  function betAvailable(plan) { return !!(plan && plan.bet && plan.bet.available); }
+
+  function betDone(plan) {
+    var e = (plan && plan.bet) || {};
+    return (Number(e.n) || 0) >= (Number(e.max) || EST_N);
+  }
+
   function drillDone(plan) {
     return ((plan && plan.drill && plan.drill.committedToday) || 0) > 0;
   }
@@ -57,6 +64,7 @@ PD.ui.home = (function () {
     }
     if (!estDone(plan)) return { kind: 'est', act: 'est-quick', label: '見積もり 10問', note: '約1分' };
     if (foldAvailable(plan) && !foldDone(plan)) return { kind: 'fold', act: 'fold-quick', label: 'フォールド判断 10問', note: '約2分' };
+    if (betAvailable(plan) && !betDone(plan)) return { kind: 'bet', act: 'bet-quick', label: 'ベット判断 10問', note: '約2分' };
     if (!drillDone(plan)) return { kind: 'drill', act: 'today', label: 'じっくり1問', note: '前提票・約5分' };
     return { kind: 'more', act: 'est-quick', label: 'もう10問（見積もり）', note: '今日の分は終わりました' };
   }
@@ -106,6 +114,7 @@ PD.ui.home = (function () {
     var left = memoLeft(plan);
     var estLeft = Math.max(0, ((plan.est && plan.est.max) || EST_N) - ((plan.est && plan.est.n) || 0));
     var foldLeft = Math.max(0, ((plan.solved && plan.solved.max) || EST_N) - ((plan.solved && plan.solved.n) || 0));
+    var betLeft = Math.max(0, ((plan.bet && plan.bet.max) || EST_N) - ((plan.bet && plan.bet.n) || 0));
     return (
       '<section class="pd-home-menu" aria-labelledby="pd-home-menu-h">' +
         '<h2 id="pd-home-menu-h" class="pd-home-menu-title pd-small pd-mute">今日のメニュー</h2>' +
@@ -113,6 +122,7 @@ PD.ui.home = (function () {
           menuRow('memo', '暗記', 'タップで答える・1問3秒', left === 0, left + '枚') +
           menuRow('est', '見積もり', 'ランダムなボードで内訳を当てる・1問5秒', estDone(plan), estLeft + '問') +
           (foldAvailable(plan) ? menuRow('fold', 'フォールド判断', 'ソルバーで解いたボードで、フォールドか続けるかを答える', foldDone(plan), foldLeft + '問') : '') +
+          (betAvailable(plan) ? menuRow('bet', 'ベット判断', '打つ側の席で、ベットかチェックかを答える', betDone(plan), betLeft + '問') : '') +
           menuRow('today', 'じっくり', '前提票を1問、欄を順に埋める・約5分', drillDone(plan), '1問') +
         '</ul>' +
       '</section>'
@@ -234,6 +244,12 @@ PD.ui.home = (function () {
       } else if (act === 'fold') {
         ev.preventDefault();
         if (typeof ctx.estOpen === 'function') ctx.estOpen('rank');
+      } else if (act === 'bet') {
+        ev.preventDefault();
+        if (typeof ctx.estOpen === 'function') ctx.estOpen('bet');
+      } else if (act === 'bet-quick') {
+        ev.preventDefault();
+        if (typeof ctx.estQuick === 'function') ctx.estQuick('bet');
       } else if (act === 'est-quick') {
         ev.preventDefault();
         if (typeof ctx.estQuick === 'function') ctx.estQuick('count');

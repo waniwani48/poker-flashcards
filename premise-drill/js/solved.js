@@ -3,6 +3,8 @@
 //   load(sit) / setData(sit, obj) / has / boardIds / count / note : データの読み込みと参照（読み込みは差し替え可）
 //   decode(sit, board)        : コンボごとの状態（F／f／k／K）を、ハンドと区分に結びつける。数が合わなければ null
 //   cellView(decoded, size, heroHand) : 13×13 のレンジ表の各マス { hand, kind, part, target }
+//   decodeIp / ipCellView / makeIpItem / buildIpSession / ipSummary : 打つ側（ベット判断）。J＝判断／Q＝チェックの量／R＝区分のベット率／H＝降ろせるハンドの中身
+//   load / loadMore / count / loadedCount : 分割ファイル（chunks）を1つずつ足していく
 //   makeItem / buildSession   : 出題。D＝判断（フォールドか続けるか）／N＝全体のフォールド量／P＝区分ごとのフォールド割合
 //   summary(rec) / summarize  : 記録（PD.est の pd_est_v1）と終了画面の集計
 // コンボの並び順（データ生成側と同じ）：PD.range.HAND_GRID を行→列の順に回し、重み > 0 のハンド（同梱レンジ bb_vs_btn_25）を
@@ -19,6 +21,9 @@ PD.solved = (function () {
 
   var SESSION_N = 10;
   var PATTERN = 'DDNDDPDDND';
+  var IP_PATTERN = 'JJQJHRJJHJ';
+  var IP_PAIR_SHARE = 0.2;
+  var IP_SIZE = 33;
   var DIR = 'data/solved/';
   var SIZES = [33, 75];
   var EPS = 1e-9;
@@ -29,12 +34,13 @@ PD.solved = (function () {
   var P_MIN_SHARE = 8;
   var PAIR_SHARE = 0.3;
   var DEG = { F: 1, f: 0.67, k: 0.33, K: 0 };
+  var IP_DEG = { B: 1, b: 0.67, c: 0.33, C: 0 };
   /** 区分の表示名（弱い方から） */
   var CAT_ORDER = ['rest', 'kHigh', 'aHigh', 'draw', 'pairPlus'];
   var CAT_LABEL = { rest: '残り（Q以下）', kHigh: 'Kハイ', aHigh: 'Aハイ', draw: 'ドロー', pairPlus: 'ペア以上' };
-  var TYPE_LABEL = { D: '判断', N: '量', P: '量' };
+  var TYPE_LABEL = { D: '判断', N: '量', P: '量', J: '判断', Q: '量', R: '量', H: '降ろせるハンド' };
 
-  var store = {};          // sit -> { obj, decoded: {board: decoded|null} }
+  var store = {};          // sit -> { boards, note, ipSit, total, entry, loaded, pending, decoded, decodedIp, usable, usableIp }
   var fetcher = null;      // テスト用の差し替え
 
   function est() { return PD.est; }
@@ -59,28 +65,58 @@ PD.solved = (function () {
 
   function validObj(o) { return !!o && typeof o === 'object' && o.boards && typeof o.boards === 'object'; }
 
-  /** 同期で差し込む（テスト用）。取り込み済みの展開結果は捨てる */
+  function newStore() {
+    return { boards: {}, note: '', ipSit: '', total: null, entry: null, loaded: {}, pending: {}, decoded: {}, decodedIp: {}, usable: null, usableIp: null };
+  }
+
+  /** 分割（または全体）のボードを手元に足す。同じボードは新しい方で置き換え、展開済みの結果は捨てる */
+  function mergeChunk(s, obj) {
+    Object.keys(obj.boards).forEach(function (b) {
+      s.boards[b] = obj.boards[b];
+      delete s.decoded[b];
+      delete s.decodedIp[b];
+    });
+    s.usable = null;
+    s.usableIp = null;
+    if (typeof obj.note === 'string' && obj.note) s.note = obj.note;
+    if (typeof obj.ipSit === 'string' && obj.ipSit) s.ipSit = obj.ipSit;
+  }
+
+  /** 同期で差し込む（テスト用。1つの分割として扱う）。取り込み済みの展開結果は捨てる */
   function setData(sit, obj) {
     if (!validObj(obj)) { delete store[sit]; return false; }
-    store[sit] = { obj: obj, decoded: {} };
+    var s = newStore();
+    mergeChunk(s, obj);
+    store[sit] = s;
     return true;
   }
 
-  /** index.json → ファイルを ?d=<stamp> 付きで取得。失敗は reject せず false */
-  function load(sit) {
+  function chunkFiles(ent) {
+    var out = [];
+    if (ent && Array.isArray(ent.chunks)) {
+      ent.chunks.forEach(function (c) { if (c && typeof c.file === 'string' && c.file) out.push(c.file); });
+    }
+    return out;
+  }
+
+  /** 1ファイルを ?d=<stamp> 付きで読んで足す。失敗は false */
+  function fetchChunk(sit, ent, file) {
     var f = getFetch();
     if (!f) return Promise.resolve(false);
+    var url = DIR + file + '?d=' + encodeURIComponent(ent.stamp === undefined ? '' : ent.stamp);
     try {
-      return Promise.resolve(f(DIR + 'index.json', { cache: 'no-cache' })).then(function (res) {
-        if (!res || !res.ok) return false;
-        return res.json().then(function (idx) {
-          var ent = idx && idx.sits && idx.sits[sit];
-          if (!ent || !ent.file) return false;
-          var url = DIR + ent.file + '?d=' + encodeURIComponent(ent.stamp === undefined ? '' : ent.stamp);
-          return Promise.resolve(f(url)).then(function (r2) {
-            if (!r2 || !r2.ok) return false;
-            return r2.json().then(function (obj) { return setData(sit, obj); });
-          });
+      return Promise.resolve(f(url)).then(function (r2) {
+        if (!r2 || !r2.ok) return false;
+        return r2.json().then(function (obj) {
+          if (!validObj(obj)) return false;
+          var s = store[sit] || (store[sit] = newStore());
+          s.entry = ent;
+          s.total = typeof ent.boards === 'number' ? ent.boards : null;
+          if (typeof ent.note === 'string' && ent.note && !s.note) s.note = ent.note;
+          if (typeof ent.ipSit === 'string' && ent.ipSit) s.ipSit = ent.ipSit;
+          s.loaded[file] = true;
+          mergeChunk(s, obj);
+          return true;
         });
       }).catch(function () { return false; });
     } catch (e) {
@@ -88,14 +124,63 @@ PD.solved = (function () {
     }
   }
 
+  /**
+   * index.json → 分割があればその中から1つをランダムに（無ければ旧形式の file を）読む。
+   * 読んだ分割はメモリに足していく。失敗は reject せず false
+   */
+  function load(sit, rng) {
+    var f = getFetch();
+    if (!f) return Promise.resolve(false);
+    try {
+      return Promise.resolve(f(DIR + 'index.json', { cache: 'no-cache' })).then(function (res) {
+        if (!res || !res.ok) return false;
+        return res.json().then(function (idx) {
+          var ent = idx && idx.sits && idx.sits[sit];
+          if (!ent) return false;
+          var files = chunkFiles(ent);
+          if (!files.length) {
+            if (!ent.file) return false;
+            return fetchChunk(sit, ent, ent.file);
+          }
+          var s = store[sit];
+          var left = files.filter(function (x) { return !(s && s.loaded[x]); });
+          if (!left.length) { s.entry = ent; s.total = typeof ent.boards === 'number' ? ent.boards : s.total; return true; }
+          return fetchChunk(sit, ent, pickOne(left, rng));
+        });
+      }).catch(function () { return false; });
+    } catch (e) {
+      return Promise.resolve(false);
+    }
+  }
+
+  /** まだ読んでいない分割を1つ読む（無ければ何もしない＝false）。待たなくてよい */
+  function loadMore(sit, rng) {
+    var s = store[sit];
+    if (!s || !s.entry) return Promise.resolve(false);
+    var left = chunkFiles(s.entry).filter(function (x) { return !s.loaded[x] && !s.pending[x]; });
+    if (!left.length) return Promise.resolve(false);
+    var file = pickOne(left, rng);
+    s.pending[file] = true;
+    return fetchChunk(sit, s.entry, file).then(function (ok) { delete s.pending[file]; return ok; });
+  }
+
   function has(sit) { return !!store[sit]; }
 
-  function count(sit) { return store[sit] ? usableIds(sit).length : 0; }
-
-  function note(sit) {
-    var o = store[sit] && store[sit].obj;
-    return (o && typeof o.note === 'string') ? o.note : '';
+  /** 解いたボードの総数（索引の数。索引が無ければ読み込み済みの数） */
+  function count(sit) {
+    var s = store[sit];
+    if (!s) return 0;
+    var n = usableIds(sit).length;
+    return (typeof s.total === 'number' && s.total > n) ? s.total : n;
   }
+
+  /** 読み込み済みで使えるボードの数 */
+  function loadedCount(sit) { return store[sit] ? usableIds(sit).length : 0; }
+
+  function note(sit) { return (store[sit] && store[sit].note) || ''; }
+
+  /** 打つ側のシチュエーション id（データに無ければ btn_open） */
+  function ipSit(sit) { return (store[sit] && store[sit].ipSit) || 'btn_open'; }
 
   /** データにあるボードの id（順は保存順）。数が合わず使えないものは含めない */
   function boardIds(sit) { return store[sit] ? usableIds(sit) : []; }
@@ -104,35 +189,27 @@ PD.solved = (function () {
     var s = store[sit];
     if (!s) return [];
     if (!s.usable) {
-      s.usable = Object.keys(s.obj.boards).filter(function (b) { return !!decode(sit, b); });
+      s.usable = Object.keys(s.boards).filter(function (b) { return !!decode(sit, b); });
     }
     return s.usable;
   }
 
-  // ---------------------------------------------------------------- 展開
-
-  /**
-   * decode(sit, board) -> { board, info, combos:[{ hand, cards, cat, st:{ 33:'F', 75:'k' } }] } | null
-   *   ボードが無い・コンボ数が n と合わない・状態の文字列の長さが合わない場合は null
-   */
-  function decode(sit, board) {
+  /** 打つ側の出題に使えるボード（decodeIp が通るもの） */
+  function boardIdsIp(sit) {
     var s = store[sit];
-    if (!s) return null;
-    if (Object.prototype.hasOwnProperty.call(s.decoded, board)) return s.decoded[board];
-    var out = build(sit, s.obj, board);
-    s.decoded[board] = out;
-    return out;
+    if (!s) return [];
+    if (!s.usableIp) {
+      s.usableIp = Object.keys(s.boards).filter(function (b) { return !!decodeIp(sit, b); });
+    }
+    return s.usableIp;
   }
 
-  function build(sit, obj, board) {
-    var info = obj.boards[board];
+  // ---------------------------------------------------------------- 展開
+
+  /** 重み > 0 のハンドを HAND_GRID の行→列、expand の順に並べ、ボードと重なるものは飛ばす */
+  function listCombos(w, b) {
     var E = est();
     var C = cards();
-    if (!info || !E || !C || !PD.range || !PD.rangeData) return null;
-    var b;
-    try { b = C.parseBoard(board).cards; } catch (e) { return null; }
-    if (!b || b.length !== 3) return null;
-    var w = E.weightsFor(sit, PD.rangeData.bb_vs_btn_25);
     var blocked = {};
     b.forEach(function (c) { blocked[c.r + c.s] = true; });
     var combos = [];
@@ -149,6 +226,36 @@ PD.solved = (function () {
         }
       }
     }
+    return combos;
+  }
+
+  function parseFlop(board) {
+    var b;
+    try { b = cards().parseBoard(board).cards; } catch (e) { return null; }
+    return (b && b.length === 3) ? b : null;
+  }
+
+  /**
+   * decode(sit, board) -> { board, info, combos:[{ hand, cards, cat, st:{ 33:'F', 75:'k' } }] } | null
+   *   ボードが無い・コンボ数が n と合わない・状態の文字列の長さが合わない場合は null
+   */
+  function decode(sit, board) {
+    var s = store[sit];
+    if (!s) return null;
+    if (Object.prototype.hasOwnProperty.call(s.decoded, board)) return s.decoded[board];
+    var out = build(sit, s, board);
+    s.decoded[board] = out;
+    return out;
+  }
+
+  function build(sit, s, board) {
+    var info = s.boards[board];
+    var E = est();
+    var C = cards();
+    if (!info || !E || !C || !PD.range || !PD.rangeData) return null;
+    var b = parseFlop(board);
+    if (!b) return null;
+    var combos = listCombos(E.weightsFor(sit, PD.rangeData.bb_vs_btn_25), b);
     if (combos.length !== info.n || !Array.isArray(info.r)) return null;
     for (var i = 0; i < info.r.length; i++) {
       var ent = info.r[i];
@@ -156,6 +263,42 @@ PD.solved = (function () {
       if (!/^[FfkK]+$/.test(ent.s)) return null;
       for (var j = 0; j < combos.length; j++) combos[j].st[ent.size] = ent.s.charAt(j);
     }
+    return { board: board, info: info, combos: combos };
+  }
+
+  /**
+   * decodeIp(sit, board) -> { board, info, combos:[{ hand, cards, cat, st:'B'|'b'|'c'|'C', ah:{ 33:'0' }, bl:{ 33:'+' } }] } | null
+   *   打つ側（登録簿の ipSit）のコンボの並びで読む。ipn・ips の数が合わなければ null
+   */
+  function decodeIp(sit, board) {
+    var s = store[sit];
+    if (!s) return null;
+    if (Object.prototype.hasOwnProperty.call(s.decodedIp, board)) return s.decodedIp[board];
+    var out = buildIp(sit, s, board);
+    s.decodedIp[board] = out;
+    return out;
+  }
+
+  function buildIp(sit, s, board) {
+    var info = s.boards[board];
+    var E = est();
+    if (!info || !E || !cards() || !PD.range || !PD.rangeData) return null;
+    if (typeof info.ipn !== 'number' || typeof info.ips !== 'string') return null;
+    var b = parseFlop(board);
+    if (!b) return null;
+    var combos = listCombos(E.weightsFor(ipSit(sit)), b);
+    if (combos.length !== info.ipn || info.ips.length !== combos.length || !/^[BbcC]+$/.test(info.ips)) return null;
+    var j;
+    for (j = 0; j < combos.length; j++) { combos[j].st = info.ips.charAt(j); combos[j].ah = {}; combos[j].bl = {}; }
+    (Array.isArray(info.r) ? info.r : []).forEach(function (ent) {
+      if (!ent) return;
+      var okAh = typeof ent.ah === 'string' && ent.ah.length === combos.length && /^[0123?]+$/.test(ent.ah);
+      var okBl = typeof ent.bl === 'string' && ent.bl.length === combos.length && /^[+\-=]+$/.test(ent.bl);
+      for (var k = 0; k < combos.length; k++) {
+        combos[k].ah[ent.size] = okAh ? ent.ah.charAt(k) : '?';
+        combos[k].bl[ent.size] = okBl ? ent.bl.charAt(k) : '=';
+      }
+    });
     return { board: board, info: info, combos: combos };
   }
 
@@ -398,7 +541,205 @@ PD.solved = (function () {
     return ent ? { fold: ent.fold, call: ent.call, raise: ent.raise } : null;
   }
 
+  // ---------------------------------------------------------------- 打つ側（ベット判断）
+
+  /** 13×13（HAND_GRID の順）：ベット寄りの度合いの平均で bet／check／check＋part（混ざる）／none */
+  function ipCellView(decoded, heroHand) {
+    var by = {};
+    if (decoded) {
+      decoded.combos.forEach(function (cb) {
+        var a = by[cb.hand] || (by[cb.hand] = { n: 0, sum: 0 });
+        a.n++;
+        a.sum += IP_DEG[cb.st] || 0;
+      });
+    }
+    var out = [];
+    var G = PD.range.HAND_GRID;
+    for (var r = 0; r < G.length; r++) {
+      for (var c = 0; c < G[r].length; c++) {
+        var hand = G[r][c];
+        var a = by[hand];
+        var kind = 'none';
+        var part = false;
+        if (a && a.n > 0) {
+          var f = a.sum / a.n;
+          if (f >= 0.75 - EPS) kind = 'bet';
+          else if (f <= 0.25 + EPS) kind = 'check';
+          else { kind = 'check'; part = true; }
+        }
+        out.push({ hand: hand, kind: kind, part: part, target: hand === heroHand });
+      }
+    }
+    return out;
+  }
+
+  function baseIpItem(type, sit, decoded, size, r) {
+    return {
+      type: type, sit: sit, ipSit: ipSit(sit), board: decoded.board, bcls: cards().classifyBoard(decoded.board).cls, size: size
+    };
+  }
+
+  function drawJ(sit, decoded, r) {
+    var combos = decoded.combos;
+    function pool(code) { return combos.filter(function (cb) { return cb.st === code; }); }
+    var wantBet = rnd(r)() < 0.5;
+    var list = pool(wantBet ? 'B' : 'C');
+    if (!list.length) { wantBet = !wantBet; list = pool(wantBet ? 'B' : 'C'); }
+    if (!list.length) return null;
+    var cb = pickOne(list, r);
+    var item = baseIpItem('J', sit, decoded, null, r);
+    item.hero = { cards: cb.cards, hand: cb.hand, cat: cb.cat, bl: cb.bl[IP_SIZE] || '=' };
+    item.opts = ['bet', 'check'];
+    item.answer = wantBet ? 'bet' : 'check';
+    item.cat = cb.cat;
+    item.q = 'BB がチェック。このハンドは？';
+    item.display = displayOf(decoded.board, cb.cards, r);
+    return item;
+  }
+
+  function drawQ(sit, decoded, r) {
+    var ip = decoded.info.ip;
+    if (!Array.isArray(ip) || typeof ip[0] !== 'number') return null;
+    var o = est().makeOptions(ip[0], r);
+    var item = baseIpItem('Q', sit, decoded, null, r);
+    item.opts = o.opts;
+    item.answer = o.answer;
+    item.value = ip[0];
+    item.cat = 'total';
+    item.q = 'このボードで、BTN は全体の何%をチェックする？';
+    item.display = displayOf(decoded.board, null, r);
+    return item;
+  }
+
+  /** R で聞いてよい区分：レンジ比が 8% 以上で、ベット率が 25／50／75 から 4pt 以上離れている */
+  function askableIpCats(info) {
+    var out = [];
+    CAT_ORDER.forEach(function (c) {
+      var v = info.ipc && info.ipc[c];
+      if (!v || !(v[0] >= P_MIN_SHARE) || typeof v[1] !== 'number') return;
+      if (nearEdge(v[1])) return;
+      out.push(c);
+    });
+    return out;
+  }
+
+  function drawR(sit, decoded, r) {
+    var ok = askableIpCats(decoded.info);
+    if (!ok.length) return null;
+    var cat = pickOne(ok, r);
+    var v = decoded.info.ipc[cat][1];
+    var item = baseIpItem('R', sit, decoded, null, r);
+    item.opts = BANDS.slice();
+    item.answer = bandOf(v);
+    item.value = v;
+    item.cat = cat;
+    item.q = CAT_LABEL[cat] + 'のうち、ベットするのは何割？';
+    item.display = displayOf(decoded.board, null, r);
+    return item;
+  }
+
+  function drawH(sit, decoded, r) {
+    var ent = entryOf(decoded, IP_SIZE);
+    if (!ent) return null;
+    var pool = decoded.combos.filter(function (cb) { var a = cb.ah[IP_SIZE]; return !!a && a !== '?' && '0123'.indexOf(a) >= 0; });
+    var pp = pool.filter(function (cb) { return cb.cat === 'pairPlus'; });
+    var np = pool.filter(function (cb) { return cb.cat !== 'pairPlus'; });
+    var usePair = rnd(r)() < IP_PAIR_SHARE;
+    var first = usePair ? pp : np;
+    var second = usePair ? np : pp;
+    var list = first.length ? first : second;
+    if (!list.length) return null;
+    var cb = pickOne(list, r);
+    var item = baseIpItem('H', sit, decoded, IP_SIZE, r);
+    item.hero = { cards: cb.cards, hand: cb.hand, cat: cb.cat, bl: cb.bl[IP_SIZE] || '=' };
+    item.opts = BANDS.slice();
+    item.answer = BANDS[Number(cb.ah[IP_SIZE])];
+    item.value = ent.fold;
+    item.cat = cb.cat;
+    item.q = 'このハンドで ' + IP_SIZE + '% を打つ。相手がフォールドするハンドのうち、いま自分に勝っているのは何割？';
+    item.display = displayOf(decoded.board, cb.cards, r);
+    return item;
+  }
+
+  /**
+   * 打つ側の1問。spec = { type:'J'|'Q'|'R'|'H', sit, avoid? }
+   * 共通：{ type, sit, ipSit, board, bcls, size, opts, answer, cat, q, display }。J・H は hero:{ cards, hand, cat, bl }。
+   * R で聞ける区分が引けなければ Q。引けなければ null。
+   */
+  function makeIpItem(spec, rng) {
+    var sit = spec && spec.sit;
+    var r = rnd(rng);
+    var ids = boardIdsIp(sit);
+    if (!ids.length) return null;
+    var type = (spec && (spec.type === 'Q' || spec.type === 'R' || spec.type === 'H')) ? spec.type : 'J';
+    var pool = ids;
+    if (spec && spec.avoid && ids.length >= 4) {
+      var rest = ids.filter(function (b) { return b !== spec.avoid; });
+      if (rest.length) pool = rest;
+    }
+    for (var tries = 0; tries < 30; tries++) {
+      var decoded = decodeIp(sit, pickOne(pool, r));
+      if (!decoded) continue;
+      var item = null;
+      if (type === 'J') item = drawJ(sit, decoded, r);
+      else if (type === 'R') item = drawR(sit, decoded, r);
+      else if (type === 'H') item = drawH(sit, decoded, r);
+      else item = drawQ(sit, decoded, r);
+      if (item) return item;
+      if (type === 'R' && tries >= 9) break;
+    }
+    if (type === 'R') return makeIpItem({ type: 'Q', sit: sit, avoid: spec.avoid }, r);
+    return null;
+  }
+
+  /** buildIpSession({ sit, n, rng }) -> items。並びは J J Q J H R J J H J。直前と同じボードは避ける */
+  function buildIpSession(arg, n, rng) {
+    var f = (arg && typeof arg === 'object') ? arg : { sit: arg };
+    n = f.n || n || SESSION_N;
+    var r = rnd(rng || f.rng);
+    var sit = f.sit || 'bb_call_btn';
+    var items = [];
+    var prev = null;
+    for (var i = 0; i < n; i++) {
+      var type = IP_PATTERN.charAt(i % IP_PATTERN.length);
+      var it = null;
+      for (var t = 0; t < 4 && !it; t++) it = makeIpItem({ type: type, sit: sit, avoid: prev }, r);
+      if (!it) continue;
+      prev = it.board;
+      items.push(it);
+    }
+    return items;
+  }
+
+  /** そのボードの区分ごとの表（打つ側。弱い方から。レンジ比が 0 の区分は出さない）[{ cat, label, share, bet }] */
+  function ipCatRows(sit, board) {
+    var dec = decodeIp(sit, board);
+    var ipc = dec && dec.info.ipc;
+    if (!ipc) return [];
+    var rows = [];
+    CAT_ORDER.forEach(function (c) {
+      var v = ipc[c];
+      if (v && v[0] > 0) rows.push({ cat: c, label: CAT_LABEL[c], share: v[0], bet: v[1] });
+    });
+    return rows;
+  }
+
+  /** そのボードの打つ側の全体 { check, bet33, bet75 }。無ければ null */
+  function ipTotals(sit, board) {
+    var dec = decodeIp(sit, board);
+    var ip = dec && dec.info.ip;
+    return Array.isArray(ip) ? { check: ip[0], bet33: ip[1], bet75: ip[2] } : null;
+  }
+
+  /** そのボード・サイズで相手が全体の何%をフォールドするか。無ければ null */
+  function ipFold(sit, board, size) {
+    var ent = entryOf(decodeIp(sit, board), size);
+    return ent ? ent.fold : null;
+  }
+
   // ---------------------------------------------------------------- 集計
+
+  function isIpType(t) { return t === 'J' || t === 'Q' || t === 'R' || t === 'H'; }
 
   function isSolvedType(t) { return t === 'D' || t === 'N' || t === 'P'; }
 
@@ -416,8 +757,23 @@ PD.solved = (function () {
     return { n: n, ok: ok, pct: n >= 3 ? Math.round(ok * 100 / n) : null };
   }
 
-  /** results: [{ ok, unknown }]（items と同じ並び）。判断（D）と量（N＋P）の内訳 */
+  /** 記録（pd_est_v1）のうち、ベット判断（種類 J／Q／R／H）だけの合計 { n, ok, pct }。n<3 は pct=null */
+  function ipSummary(rec) {
+    var st = (rec && rec.stats) || {};
+    var n = 0;
+    var ok = 0;
+    Object.keys(st).forEach(function (k) {
+      if (!isIpType(k.split('|')[1])) return;
+      var s = st[k] || {};
+      n += (typeof s.n === 'number' && s.n > 0) ? s.n : 0;
+      ok += (typeof s.ok === 'number' && s.ok > 0) ? s.ok : 0;
+    });
+    return { n: n, ok: ok, pct: n >= 3 ? Math.round(ok * 100 / n) : null };
+  }
+
+  /** results: [{ ok, unknown }]（items と同じ並び）。判断（D）と量（N＋P）の内訳。ベット判断は 判断（J）・量（Q＋R）・降ろせるハンド（H） */
   function summarize(items, results) {
+    if (items && items.length && isIpType(items[0].type)) return summarizeIp(items, results);
     var by = { D: { label: TYPE_LABEL.D, n: 0, ok: 0 }, N: { label: TYPE_LABEL.N, n: 0, ok: 0 } };
     var ok = 0;
     var unknown = 0;
@@ -435,6 +791,25 @@ PD.solved = (function () {
     return { total: items.length, answered: answered, ok: ok, unknown: unknown, byType: rows };
   }
 
+  function summarizeIp(items, results) {
+    var by = { J: { label: TYPE_LABEL.J, n: 0, ok: 0 }, Q: { label: TYPE_LABEL.Q, n: 0, ok: 0 }, H: { label: TYPE_LABEL.H, n: 0, ok: 0 } };
+    var ok = 0;
+    var unknown = 0;
+    var answered = 0;
+    for (var i = 0; i < items.length; i++) {
+      var res = results && results[i];
+      if (!res) continue;
+      answered++;
+      var t = items[i].type;
+      var g = t === 'J' ? by.J : (t === 'H' ? by.H : by.Q);
+      g.n++;
+      if (res.ok) { g.ok++; ok++; }
+      if (res.unknown) unknown++;
+    }
+    var rows = [by.J, by.Q, by.H].filter(function (g) { return g.n > 0; });
+    return { total: items.length, answered: answered, ok: ok, unknown: unknown, byType: rows };
+  }
+
   return {
     SESSION_N: SESSION_N,
     SIZES: SIZES,
@@ -444,13 +819,25 @@ PD.solved = (function () {
     CAT_LABEL: CAT_LABEL,
     setFetch: setFetch,
     load: load,
+    loadMore: loadMore,
     setData: setData,
     has: has,
     boardIds: boardIds,
     count: count,
+    loadedCount: loadedCount,
+    ipSit: ipSit,
+    boardIdsIp: boardIdsIp,
     note: note,
     decode: decode,
     cellView: cellView,
+    decodeIp: decodeIp,
+    ipCellView: ipCellView,
+    makeIpItem: makeIpItem,
+    buildIpSession: buildIpSession,
+    ipCatRows: ipCatRows,
+    ipTotals: ipTotals,
+    ipFold: ipFold,
+    ipSummary: ipSummary,
     suitMap: suitMap,
     swapSuits: swapSuits,
     makeItem: makeItem,

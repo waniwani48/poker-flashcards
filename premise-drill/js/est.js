@@ -5,7 +5,8 @@
 //   mapData / worstCell / catSummary : 記録（pd_est_v1）から「見積もりの地図」（区分5×ボードの種類6）を作る
 //   recordAnswer / loadRec / saveRec : localStorage 'pd_est_v1'（シチュエーション｜種類｜区分｜ボードの種類 ごとの回数）
 //     種類 D／N／P はフォールド判断（js/solved.js）の回答。地図・要約・おまかせの重みは A だけを数える（過去の B＝線当ての記録は残るが読まない）。
-//     フォールド判断の今日の回答数は rdaily
+//     種類 J／Q／R／H はベット判断（打つ側）の回答。同じく地図などには混ぜない。
+//     フォールド判断の今日の回答数は rdaily、ベット判断は bdaily
 // 区分の定義：pairPlus（ポケット／ボードと同ランク／ストレート・フラッシュ完成）→ draw（ペア以上でないものだけ。
 //   フラッシュドロー or ストレートドロー）→ aHigh → kHigh → rest。ボードと被るコンボは除く。
 // 数字はすべてアプリ内の計算。ソルバーの頻度・記事名・著者名は書かない。
@@ -589,7 +590,7 @@ PD.est = (function () {
     delete mem[KEY];
   }
 
-  function emptyRec() { return { v: 1, sel: SITUATIONS[0].id, stats: {}, daily: { date: '', n: 0 }, rdaily: { date: '', n: 0 } }; }
+  function emptyRec() { return { v: 1, sel: SITUATIONS[0].id, stats: {}, daily: { date: '', n: 0 }, rdaily: { date: '', n: 0 }, bdaily: { date: '', n: 0 } }; }
 
   /** 'YYYY-MM-DD'（PD.util.today があればそれ、無ければ端末の日付） */
   function todayStr() {
@@ -612,6 +613,15 @@ PD.est = (function () {
     return (d && d.date === (today || todayStr())) ? num(d.n) : 0;
   }
 
+  /** 今日のベット判断の回答数（見積もり・フォールド判断とは別に数える） */
+  function betDailyN(rec, today) {
+    var d = rec && rec.bdaily;
+    return (d && d.date === (today || todayStr())) ? num(d.n) : 0;
+  }
+
+  /** ベット判断（種類 J／Q／R／H）か */
+  function isBetItem(item) { return !!item && (item.type === 'J' || item.type === 'Q' || item.type === 'R' || item.type === 'H'); }
+
   /** フォールド判断（種類 D／N／P）か */
   function isRankItem(item) { return !!item && (item.type === 'D' || item.type === 'N' || item.type === 'P'); }
 
@@ -624,7 +634,7 @@ PD.est = (function () {
     var rec = emptyRec();
     if (!isObj(obj)) return rec;
     if (obj.sel === RANDOM_SEL || sitById(obj.sel)) rec.sel = obj.sel;
-    if (obj.mode === 'count' || obj.mode === 'rank') rec.mode = obj.mode;
+    if (obj.mode === 'count' || obj.mode === 'rank' || obj.mode === 'bet') rec.mode = obj.mode;
     var rs = sitById(obj.rsel);
     if (obj.rsel === RANDOM_SEL || (rs && rs.role === 'defend')) rec.rsel = obj.rsel;
     if (isObj(obj.stats)) {
@@ -639,6 +649,9 @@ PD.est = (function () {
     }
     if (isObj(obj.rdaily) && /^\d{4}-\d{2}-\d{2}$/.test(String(obj.rdaily.date))) {
       rec.rdaily = { date: obj.rdaily.date, n: Math.floor(num(obj.rdaily.n)) };
+    }
+    if (isObj(obj.bdaily) && /^\d{4}-\d{2}-\d{2}$/.test(String(obj.bdaily.date))) {
+      rec.bdaily = { date: obj.bdaily.date, n: Math.floor(num(obj.bdaily.n)) };
     }
     return rec;
   }
@@ -661,6 +674,7 @@ PD.est = (function () {
     var out = normalizeRec(rec);
     var day = today || todayStr();
     if (isRankItem(item)) out.rdaily = { date: day, n: rankDailyN(out, day) + 1 };
+    else if (isBetItem(item)) out.bdaily = { date: day, n: betDailyN(out, day) + 1 };
     else out.daily = { date: day, n: dailyN(out, day) + 1 };
     var k = statKey(item);
     var s = out.stats[k] || { n: 0, ok: 0, unknown: 0, ms: 0 };
@@ -685,6 +699,7 @@ PD.est = (function () {
     // 日ごとの回答数：新しい日付を残し、同じ日なら多い方（同じものを2回入れても増えない）
     if (inc.daily.date > cur.daily.date || (inc.daily.date === cur.daily.date && inc.daily.n > cur.daily.n)) cur.daily = inc.daily;
     if (inc.rdaily.date > cur.rdaily.date || (inc.rdaily.date === cur.rdaily.date && inc.rdaily.n > cur.rdaily.n)) cur.rdaily = inc.rdaily;
+    if (inc.bdaily.date > cur.bdaily.date || (inc.bdaily.date === cur.bdaily.date && inc.bdaily.n > cur.bdaily.n)) cur.bdaily = inc.bdaily;
     return { ok: saveRec(cur) };
   }
 
@@ -734,6 +749,7 @@ PD.est = (function () {
     recordAnswer: recordAnswer,
     dailyN: dailyN,
     rankDailyN: rankDailyN,
+    betDailyN: betDailyN,
     exportState: exportState,
     importState: importState
   };
