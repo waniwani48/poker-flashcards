@@ -103,7 +103,9 @@ PD.store = (function () {
         sizes: [33, 50],
         extraFields: [],
         pendingExtra: [],
-        speedUnlockedAt: null
+        speedUnlockedAt: null,
+        estAutoNext: true,   // 正解したら自動で次へ（オフなら「次へ」を押すまで待つ）
+        vibrate: true        // 答えたら振動で知らせる（navigator.vibrate がある端末だけ）
       },
       recurrence: {},
       familyStats: {},

@@ -1,7 +1,9 @@
 // premise-drill: PD.ui.est。見積もり練習の画面（開始 → 出題 → 答え合わせ → 終了）。
 // html(ctx) は純粋（document 不使用）。ctx.est = { phase:'setup'|'ask'|'reveal'|'done', sel, items, idx, results, result } は app が所有。
-// 操作は暗記の pick と同じ：タップした瞬間に判定（ctx.estPick(数 | 区分id | null)）。正解は app 側のタイマーで自動で次へ、
-// 不正解・わからないは「次へ」（ctx.estNext）を押すまで待つ。タイマーは app の go() が止める。
+// 操作は暗記の pick と同じ：タップした瞬間に判定（ctx.estPick(数 | 区分id | null)）。正解は app 側のタイマーで自動で次へ
+// （設定「正解したら自動で次へ」がオフなら待つ）、不正解・わからないは「次へ」（ctx.estNext）を押すまで待つ。タイマーは app の go() が止める。
+// 出題画面の配置（片手の親指向け）：上＝進捗バーと「×」、中＝シチュエーション・ボード・問い・答え合わせ（長いときはここだけ）、
+// 下＝画面下に固定（選択肢＋「わからない」。答えた後は同じ場所に「次へ」）。上部の組み立ては PD.util.quizTop。
 // 色だけに頼らず ○× を添える。帯の色は css/tokens.css の --est-*。
 var root = typeof window !== 'undefined' ? window : globalThis;
 var PD = root.PD = root.PD || {};
@@ -145,7 +147,7 @@ PD.ui.est = (function () {
           (state ? ' data-state="' + state + '"' : '') + (revealed ? ' disabled' : '') + '>' +
           esc(v) + '<span class="pd-est-pct">%</span>' + mark + '</button>';
       }).join('');
-      return '<div class="pd-est-opts pd-est-opts-num" role="group" aria-label="選択肢（%）">' + btns + '</div>';
+      return '<div class="pd-q-opts pd-est-opts pd-est-opts-num" role="group" aria-label="選択肢（%）">' + btns + '</div>';
     }
     var list = item.opts.map(function (c) {
       var state = '';
@@ -160,7 +162,7 @@ PD.ui.est = (function () {
         '<span>' + esc(api.CAT_LABEL[c]) + '</span>' +
         (zero && revealed ? '<span class="pd-est-opt-zero pd-small">0%</span>' : '') + mark + '</button>';
     }).join('');
-    return '<div class="pd-est-opts pd-est-opts-cat" role="group" aria-label="選択肢（区分）">' + list + '</div>';
+    return '<div class="pd-q-opts pd-est-opts pd-est-opts-cat" role="group" aria-label="選択肢（区分）">' + list + '</div>';
   }
 
   function revealBlock(item, res) {
@@ -180,25 +182,41 @@ PD.ui.est = (function () {
       bandHtml(item, [item.answer], item.alpha);
   }
 
+  function marksOf(m) {
+    return (m.results || []).map(function (r) {
+      return !r ? null : (r.unknown ? 'unk' : (r.ok ? 'ok' : 'ng'));
+    });
+  }
+
+  function topHtml(m) {
+    if (PD.util && typeof PD.util.quizTop === 'function') return PD.util.quizTop(m.idx, m.items.length, marksOf(m));
+    return '<div class="pd-q-top"><button type="button" class="pd-q-x" data-go="home" aria-label="練習タブへ戻る">×</button>' +
+      '<span class="pd-q-count pd-mono">' + (m.idx + 1) + '/' + m.items.length + '</span></div>';
+  }
+
   function questionHtml(m, item, revealed) {
     var res = revealed ? m.result : null;
-    var api = estApi();
-    var bar = revealed
-      ? '<button type="button" class="pd-btn pd-btn-primary" data-act="next">次へ</button>'
-      : '<button type="button" class="pd-btn pd-btn-ghost" data-act="unknown">わからない</button>';
+    var slot = revealed
+      ? '<button type="button" class="pd-btn pd-btn-primary pd-q-next" data-act="next">次へ</button>'
+      : '<button type="button" class="pd-q-unknown" data-act="unknown">わからない</button>';
     return (
-      '<div class="pd-est pd-est-' + (revealed ? 'reveal' : 'ask') + '" data-phase="' + (revealed ? 'reveal' : 'ask') + '" data-type="' + esc(item.type) + '">' +
-        '<p class="pd-est-progress pd-small pd-mono pd-mute">' + (m.idx + 1) + '/' + m.items.length + '</p>' +
-        '<section class="pd-card pd-est-q">' +
-          '<p class="pd-est-sit"><span class="pd-est-sit-chip">' + esc(sitLabel(item.sit)) + '</span></p>' +
-          '<div class="pd-est-boardrow">' + boardHtml(item.board) + '</div>' +
-          '<h2 class="pd-est-question">' + esc(item.q) + '</h2>' +
-          (item.type === 'B' ? '<p class="pd-small pd-mute pd-est-note">' + esc(NOTE_B) + '</p>' : '') +
+      '<div class="pd-q pd-est pd-est-' + (revealed ? 'reveal' : 'ask') + '" data-phase="' + (revealed ? 'reveal' : 'ask') + '" data-type="' + esc(item.type) + '" data-opts="' + (item.type === 'A' ? 'num' : 'cat') + '">' +
+        topHtml(m) +
+        '<div class="pd-q-mid">' +
+          (m.note ? '<p class="pd-q-relax pd-small">' + esc(m.note) + '</p>' : '') +
+          '<section class="pd-card pd-est-q">' +
+            '<p class="pd-est-sit"><span class="pd-est-sit-chip">' + esc(sitLabel(item.sit)) + '</span></p>' +
+            '<div class="pd-est-boardrow">' + boardHtml(item.board) + '</div>' +
+            '<h2 class="pd-est-question">' + esc(item.q) + '</h2>' +
+            (item.type === 'B' ? '<p class="pd-small pd-mute pd-est-note">' + esc(NOTE_B) + '</p>' : '') +
+            (res ? revealBlock(item, res) : '') +
+          '</section>' +
+        '</div>' +
+        '<div class="pd-q-dock">' +
           optsHtml(item, res, revealed) +
-          (res ? revealBlock(item, res) : '') +
-        '</section>' +
-      '</div>' +
-      '<div class="pd-bar pd-est-bar">' + bar + '</div>'
+          '<div class="pd-q-slot">' + slot + '</div>' +
+        '</div>' +
+      '</div>'
     );
   }
 
@@ -213,19 +231,27 @@ PD.ui.est = (function () {
     var streak = ctx && ctx.state && ctx.state.counters && ctx.state.counters.streak;
     var streakLine = (streak && Number(streak.n) > 0)
       ? '<p class="pd-small pd-mute">連続 <span class="pd-mono">' + Number(streak.n) + '</span> 日目</p>' : '';
+    var worst = api.worstCat(m.items, m.results);
+    var f = m.filter || null;
+    var filterLine = (f && (f.cat || f.bcls))
+      ? '<p class="pd-small pd-mute">絞り込み：' + esc([f.cat ? api.MAP_LABEL[f.cat] : '', f.bcls ? api.BCLS_LABEL[f.bcls] : ''].filter(Boolean).join(' × ')) + '</p>' : '';
     return (
-      '<div class="pd-est pd-est-done" data-phase="done">' +
-        '<section class="pd-card pd-est-q">' +
-          '<h2 class="pd-est-title">' + sum.total + '問 終了</h2>' +
-          '<p class="pd-est-score">正解 <span class="pd-mono pd-est-score-n">' + sum.ok + '</span>/' + sum.total +
-            (sum.unknown ? '<span class="pd-small pd-mute">　わからない ' + sum.unknown + '</span>' : '') + '</p>' +
-          '<ul class="pd-est-cats">' + cats + '</ul>' +
-          streakLine +
-        '</section>' +
-      '</div>' +
-      '<div class="pd-bar pd-est-bar">' +
-        '<button type="button" class="pd-btn pd-btn-ghost" data-go="home">ホーム</button>' +
-        '<button type="button" class="pd-btn pd-btn-primary" data-act="again">もう10問</button>' +
+      '<div class="pd-q pd-est pd-est-done" data-phase="done" data-opts="done">' +
+        '<div class="pd-q-mid">' +
+          '<section class="pd-card pd-est-q">' +
+            '<h2 class="pd-est-title">' + sum.total + '問 終了</h2>' +
+            '<p class="pd-est-score">正解 <span class="pd-mono pd-est-score-n">' + sum.ok + '</span>/' + sum.total +
+              (sum.unknown ? '<span class="pd-small pd-mute">　わからない ' + sum.unknown + '</span>' : '') + '</p>' +
+            '<ul class="pd-est-cats">' + cats + '</ul>' +
+            filterLine +
+            streakLine +
+          '</section>' +
+        '</div>' +
+        '<div class="pd-q-dock pd-q-dock-done">' +
+          (worst ? '<button type="button" class="pd-btn pd-btn-primary pd-q-act" data-act="again-weak" data-cat="' + esc(worst.cat) + '">外した区分をもう10問</button>' : '') +
+          '<button type="button" class="pd-btn ' + (worst ? 'pd-btn-ghost' : 'pd-btn-primary') + ' pd-q-act" data-act="again">もう10問</button>' +
+          '<button type="button" class="pd-btn pd-btn-ghost pd-q-act" data-go="home">練習へ</button>' +
+        '</div>' +
       '</div>'
     );
   }
@@ -248,7 +274,8 @@ PD.ui.est = (function () {
     var m = ctx && ctx.est;
     if (act === 'sel') call(ctx.estSelect, [btn.getAttribute('data-v')]);
     else if (act === 'start') call(ctx.estStart, [m && m.sel]);
-    else if (act === 'again') call(ctx.estStart, [m && m.sel]);
+    else if (act === 'again') call(ctx.estStart, [m && m.sel, m && m.filter]);
+    else if (act === 'again-weak') call(ctx.estStart, [m && m.sel, { cat: btn.getAttribute('data-cat') }]);
     else if (act === 'unknown') call(ctx.estPick, [null]);
     else if (act === 'next') call(ctx.estNext, []);
     else if (act === 'opt') {

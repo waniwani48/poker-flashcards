@@ -161,3 +161,49 @@
   font-size: 18px;
   font-weight: 700;
 }
+
+/* ---------- 見積もりの地図の要約（区分6つの正答率を横棒で）。見積もりの記録があるときだけ ---------- */
+.pd-home-ebars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pd-home-ebar {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.pd-home-ebar-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pd-home-ebar-track {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.pd-home-ebar-track > i {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--lamp-deep);
+}
+
+.pd-home-ebar[data-level="weak"] .pd-home-ebar-track > i { background: var(--umber); }
+.pd-home-ebar[data-level="good"] .pd-home-ebar-track > i { background: var(--lamp); }
+
+.pd-home-ebar-val {
+  text-align: right;
+}
+
+.pd-home-ebar[data-level="empty"] .pd-home-ebar-val {
+  color: var(--mute);
+}

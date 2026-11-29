@@ -1,0 +1,205 @@
+/* premise-drill 講座ノートの記事本文。記事 HTML を入れる親要素 .pd-notes-body の中だけに効く。
+   色は tokens.css の変数のみ。素材（Exploit3本_学習資料.html / まとめ_ja.md）で使われている class に合わせてある。 */
+.pd-notes-body {
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.8;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.pd-notes-body > :first-child { margin-top: 0; }
+.pd-notes-body p { margin: 0 0 var(--gap-2); }
+.pd-notes-body ul,
+.pd-notes-body ol { margin: 0 0 var(--gap-2); padding-left: 1.4em; }
+.pd-notes-body li { margin: 4px 0; }
+.pd-notes-body li > ul,
+.pd-notes-body li > ol { margin: 4px 0; }
+.pd-notes-body strong,
+.pd-notes-body b { font-weight: 700; }
+.pd-notes-body code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--surface-2);
+  border-radius: var(--r-sm);
+  padding: 1px 5px;
+  overflow-wrap: anywhere;
+}
+.pd-notes-body h3 {
+  font-family: var(--font-display);
+  font-size: 19px;
+  line-height: 1.5;
+  margin: var(--gap-3) 0 var(--gap-1);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.pd-notes-body h4 {
+  font-family: var(--font-display);
+  font-size: 16px;
+  line-height: 1.6;
+  margin: var(--gap-2) 0 4px;
+  color: var(--lamp);
+}
+.pd-notes-body .small,
+.pd-notes-body .ts {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--mute);
+  font-weight: 400;
+}
+.pd-notes-body .small { display: block; }
+.pd-notes-body h3 .small,
+.pd-notes-body h4 .small,
+.pd-notes-body summary .ts,
+.pd-notes-body li .small { display: inline; margin-left: 6px; }
+.pd-notes-body .h2sub,
+.pd-notes-body .src,
+.pd-notes-body .cap { font-size: 14px; line-height: 1.7; color: var(--mute); }
+.pd-notes-body .eyebrow { font-size: 13px; letter-spacing: 0.06em; color: var(--mute); margin-bottom: 2px; }
+.pd-notes-body > .ttl { font-family: var(--font-display); font-size: 20px; line-height: 1.5; font-weight: 700; margin-bottom: var(--gap-1); }
+
+/* 表：横にはみ出す時だけ横スクロール */
+.pd-notes-body table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-collapse: collapse;
+  margin: 0 0 var(--gap-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.pd-notes-body th,
+.pd-notes-body td {
+  border: 1px solid var(--line);
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+  min-width: 4.5em;
+}
+.pd-notes-body th { background: var(--surface-2); font-weight: 700; white-space: nowrap; }
+.pd-notes-body td:first-child { min-width: 9em; }
+.pd-notes-body .c { text-align: center; }
+.pd-notes-body .num { font-variant-numeric: tabular-nums; }
+.pd-notes-body td .small { display: block; font-size: 12px; }
+.pd-notes-body .h-eq { color: var(--mute); }
+.pd-notes-body .h-over { background: var(--umber-tint); }
+.pd-notes-body .h-under { background: var(--lamp-tint); }
+
+/* 仮説カード（確かさの印は文字入りの小さなラベル。色だけに頼らない） */
+.pd-notes-body .hyp {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: var(--gap-2);
+  margin: 0 0 var(--gap-2);
+}
+.pd-notes-body .hyp header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin-bottom: var(--gap-1); }
+.pd-notes-body .hyp .id { font-family: var(--font-mono); font-weight: 700; color: var(--lamp); }
+.pd-notes-body .hyp .ttl { font-weight: 700; flex: 1 1 14em; }
+.pd-notes-body .badge {
+  display: inline-block;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.pd-notes-body .badge.b-strong { border-color: var(--settle); }
+.pd-notes-body .badge.b-strong::before { content: '● '; color: var(--settle); }
+.pd-notes-body .badge.b-part { border-color: var(--lamp-deep); border-style: dashed; }
+.pd-notes-body .badge.b-part::before { content: '◐ '; color: var(--lamp-deep); }
+.pd-notes-body .badge.b-open { border-color: var(--mute); border-style: dotted; }
+.pd-notes-body .badge.b-open::before { content: '○ '; color: var(--mute); }
+.pd-notes-body .badge.b-counter { border-color: var(--umber); background: var(--umber-tint); }
+.pd-notes-body .badge.b-counter::before { content: '× '; color: var(--umber); }
+.pd-notes-body dl { margin: 0 0 var(--gap-2); }
+.pd-notes-body dt { font-size: 13px; font-weight: 700; color: var(--mute); margin-top: var(--gap-1); line-height: 1.6; }
+.pd-notes-body dd { margin: 0; }
+.pd-notes-body dl.spot dt { color: var(--lamp); }
+
+/* 講義ノートの区切り：講師の発言（左の線＋見出し）／画面の数値／気づき */
+.pd-notes-body .say {
+  border-left: 3px solid var(--lamp-deep);
+  background: var(--surface);
+  border-radius: 0 var(--r) var(--r) 0;
+  padding: var(--gap-1) var(--gap-2);
+  margin: 0 0 var(--gap-2);
+}
+.pd-notes-body .say.mx { border-left-color: var(--truth); }
+.pd-notes-body .say.pd { border-left-color: var(--act-fold); }
+.pd-notes-body .say ul,
+.pd-notes-body .say ol { margin-bottom: 0; }
+.pd-notes-body .who { font-size: 13px; font-weight: 700; color: var(--mute); line-height: 1.6; margin-bottom: 2px; }
+.pd-notes-body .scr {
+  background: var(--surface-2);
+  border-left: 3px solid var(--truth);
+  border-radius: 0 var(--r) var(--r) 0;
+  padding: var(--gap-1) var(--gap-2);
+  margin: 0 0 var(--gap-2);
+}
+.pd-notes-body .scr::before { content: '画面の数値'; display: block; font-size: 13px; font-weight: 700; color: var(--truth); line-height: 1.6; }
+.pd-notes-body .note {
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r);
+  padding: var(--gap-1) var(--gap-2);
+  margin: 0 0 var(--gap-2);
+}
+.pd-notes-body .note::before { content: '気づき'; display: block; font-size: 13px; font-weight: 700; color: var(--mute); line-height: 1.6; }
+.pd-notes-body .note.brain::before { content: '脳との対応'; color: var(--lamp); }
+.pd-notes-body .note > :last-child { margin-bottom: 0; }
+.pd-notes-body .rule { margin: 0 0 var(--gap-2); }
+.pd-notes-body .rule > div {
+  border-left: 3px solid var(--line-strong);
+  padding: 4px var(--gap-2);
+  margin: 0 0 var(--gap-1);
+}
+.pd-notes-body .rule .u { border-left-color: var(--umber); }
+.pd-notes-body .rule .o { border-left-color: var(--settle); }
+.pd-notes-body .rule .b { border-left-color: var(--mute); border-left-style: dashed; }
+
+/* 手順カード・チェックリスト */
+.pd-notes-body .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: var(--gap-1) var(--gap-2); margin: 0 0 var(--gap-2); }
+.pd-notes-body .card h4 { margin-top: var(--gap-1); }
+.pd-notes-body ul.check { list-style: none; padding-left: 0; }
+.pd-notes-body ul.check li { position: relative; padding-left: 1.6em; }
+.pd-notes-body ul.check li::before { content: '☐'; position: absolute; left: 0; color: var(--lamp); }
+.pd-notes-body ol.five > li { margin-bottom: var(--gap-1); }
+
+/* details：問い（summary）は 44px 以上で押しやすく、開いた中身と区別する */
+.pd-notes-body details {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  margin: 0 0 var(--gap-1);
+}
+.pd-notes-body summary {
+  display: block;
+  min-height: var(--tap);
+  box-sizing: border-box;
+  padding: 10px var(--gap-2) 10px 2.2em;
+  position: relative;
+  cursor: pointer;
+  font-weight: 700;
+  line-height: 1.6;
+  list-style: none;
+  background: var(--surface-2);
+  border-radius: var(--r);
+}
+.pd-notes-body summary::-webkit-details-marker { display: none; }
+.pd-notes-body summary::before { content: '▸'; position: absolute; left: 0.8em; color: var(--lamp); }
+.pd-notes-body details[open] > summary { border-radius: var(--r) var(--r) 0 0; border-bottom: 1px solid var(--line-strong); }
+.pd-notes-body details[open] > summary::before { content: '▾'; }
+.pd-notes-body details > :not(summary) { margin-left: var(--gap-2); margin-right: var(--gap-2); }
+.pd-notes-body details > summary + * { margin-top: var(--gap-2); }
+.pd-notes-body details > :last-child { margin-bottom: var(--gap-2); }
+.pd-notes-body details .ans {
+  border-left: 3px solid var(--lamp);
+  background: var(--lamp-tint);
+  padding: var(--gap-1) var(--gap-2);
+  border-radius: 0 var(--r) var(--r) 0;
+}
+.pd-notes-body details .ans::before { content: '答え'; display: block; font-size: 13px; font-weight: 700; color: var(--lamp); line-height: 1.6; }

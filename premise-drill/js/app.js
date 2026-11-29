@@ -57,7 +57,9 @@ PD.app = (function () {
         sizes: [33, 50],
         extraFields: [],
         pendingExtra: [],
-        speedUnlockedAt: null
+        speedUnlockedAt: null,
+        estAutoNext: true,
+        vibrate: true
       },
       recurrence: {},
       familyStats: {},
@@ -117,7 +119,8 @@ PD.app = (function () {
     est: null,           // 見積もり練習の { phase:'setup'|'ask'|'reveal'|'done', sel, items, idx, results, shownAt, result }
     estOpen: function () { return PD.app.estOpen(); },
     estSelect: function (sel) { return PD.app.estSelect(sel); },
-    estStart: function (sel) { return PD.app.estStart(sel); },
+    estStart: function (sel, filter) { return PD.app.estStart(sel, filter); },
+    estMapSit: 'all',    // 弱点タブの「見積もりの地図」のシチュエーション絞り込み（'all' か id）
     estPick: function (v) { return PD.app.estPick(v); },
     estNext: function () { return PD.app.estNext(); },
     guideFirst: false,
@@ -327,16 +330,30 @@ PD.app = (function () {
   /** 読むタブで記事を開く（既読にする）。id が不正なら一覧 */
   function guideOpen(id) {
     var g = PD.ui && PD.ui.guide;
-    if (!id || !g || typeof g.hasId !== 'function' || !g.hasId(id)) { go('guide'); return; }
+    var ok = g && (typeof g.canOpen === 'function' ? g.canOpen(id) : (typeof g.hasId === 'function' && g.hasId(id)));
+    if (!id || !ok) { go('guide'); return; }
     if (typeof g.markRead === 'function') g.markRead(id);
     ctx.guideOpen = id;
     go('guide', true);
+  }
+
+  /** 講座ノートの鍵を、保存済みの鍵で開き直す。終わって「読む」の一覧を見ていたら描き直す。失敗は何も出さない */
+  function restoreNotes() {
+    var n = PD.notes;
+    if (!n || typeof n.available !== 'function' || !n.available() || typeof n.restore !== 'function') return;
+    var p;
+    try { p = n.restore(); } catch (e) { return; }
+    if (!p || typeof p.then !== 'function') return;
+    p.then(function (ok) {
+      if (ok && ctx.view === 'guide' && !ctx.guideOpen) go('guide');
+    }).catch(function () { /* 何も出さない */ });
   }
 
   function init() {
     reload();
     clearDrill();
     bindNav();
+    restoreNotes();
     var seen = !!(ctx.state && ctx.state.settings && ctx.state.settings.guideSeenAt);
     var hasLog = Array.isArray(ctx.log) && ctx.log.length > 0;
     if (!seen && !hasLog && PD.ui.guide && typeof PD.ui.guide.render === 'function') {
@@ -591,6 +608,22 @@ PD.app = (function () {
     return kind === 'board' ? { cls: '', ranks: '' } : { value: '' };
   }
 
+  /** 設定の真偽（既定オン。false と保存されているときだけオフ） */
+  function pref(name) {
+    var st = ctx.state && ctx.state.settings;
+    return !(st && st[name] === false);
+  }
+
+  /** 正解 10ms・不正解 [30,40,30] の振動。設定「振動で知らせる」がオフ・API が無い環境では何もしない */
+  function buzz(ok) {
+    if (!pref('vibrate')) return;
+    try {
+      if (typeof navigator !== 'undefined' && navigator && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(ok ? 10 : [30, 40, 30]);
+      }
+    } catch (e) { /* 振動できない環境は無視 */ }
+  }
+
   /** pick・見積もりの自動で次へ進むタイマー（同時には動かないので共用）。画面遷移（go）と次へ（memoNext／estNext）で必ず止める */
   var memoTimer = null;
   var PICK_AUTO_MS = 1100;
@@ -679,9 +712,12 @@ PD.app = (function () {
       if (!ok) m.items.push({ card: item.card, kind: 'pick', retry: true });
     }
     m.result = { pick: pick, ok: ok, unknown: unknown };
+    if (!Array.isArray(m.marks)) m.marks = [];
+    m.marks[m.idx] = unknown ? 'unk' : (ok ? 'ok' : 'ng');
     m.phase = 'reveal';
     go('memo');
-    if (ok && typeof setTimeout === 'function') {
+    if (!unknown) buzz(ok);
+    if (ok && pref('estAutoNext') && typeof setTimeout === 'function') {
       var idx = m.idx;
       memoTimer = setTimeout(function () {
         memoTimer = null;
@@ -725,18 +761,28 @@ PD.app = (function () {
     go('est');
   }
 
-  /** 10問を作って始める（sel 省略時は選択中のもの）。ここでタイマーも必ず止まる（go 経由） */
-  function estStart(sel) {
+  /**
+   * 10問を作って始める（sel 省略時は選択中のもの）。ここでタイマーも必ず止まる（go 経由）。
+   * filter = { cat, bcls }（見積もりの地図・終了画面から。区分／ボードの種類で絞る）。条件を緩めたときは ctx.est.note に1行の理由が入る
+   */
+  function estStart(sel, filter) {
     var api = estApi();
     if (!api) { toast('見積もりが読み込まれていません'); return; }
     var prev = ctx.est;
     var use = sel || (prev && prev.sel) || api.loadRec().sel;
-    var items;
-    try { items = api.buildSession(use, api.SESSION_N); } catch (e) { items = []; }
-    if (!items.length) { toast('出題を作れませんでした'); return; }
+    var f = (filter && (filter.cat || filter.bcls)) ? { cat: filter.cat || null, bcls: filter.bcls || null } : null;
     var rec = api.loadRec();
-    if (rec.sel !== use) { rec.sel = use; api.saveRec(rec); }
-    ctx.est = { phase: 'ask', sel: use, items: items, idx: 0, results: [], shownAt: Date.now(), result: null };
+    var info;
+    try {
+      var arg = { sit: use, n: api.SESSION_N, rec: rec };
+      if (f && f.cat) arg.cat = f.cat;
+      if (f && f.bcls) arg.bcls = f.bcls;
+      info = typeof api.buildSessionInfo === 'function' ? api.buildSessionInfo(arg) : { items: api.buildSession(use, api.SESSION_N), note: '' };
+    } catch (e) { info = { items: [], note: '' }; }
+    var items = info.items;
+    if (!items.length) { toast('出題を作れませんでした'); return; }
+    if (!f && rec.sel !== use) { rec.sel = use; api.saveRec(rec); }
+    ctx.est = { phase: 'ask', sel: use, filter: f, note: info.note || '', items: items, idx: 0, results: [], shownAt: Date.now(), result: null };
     go('est');
   }
 
@@ -757,7 +803,8 @@ PD.app = (function () {
     m.result = m.results[m.idx];
     m.phase = 'reveal';
     go('est');
-    if (ok && typeof setTimeout === 'function') {
+    if (!unknown) buzz(ok);
+    if (ok && pref('estAutoNext') && typeof setTimeout === 'function') {
       var idx = m.idx;
       memoTimer = setTimeout(function () {
         memoTimer = null;
@@ -953,6 +1000,7 @@ PD.app = (function () {
     memoGrade: memoGrade,
     memoNext: memoNext,
     memoPick: memoPick,
+    pref: pref,
     memoFinish: memoFinish,
     estOpen: estOpen,
     estSelect: estSelect,

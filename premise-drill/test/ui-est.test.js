@@ -87,7 +87,7 @@ module.exports = {
       assert.ok(/data-phase="ask"/.test(hA) && hA.indexOf('わからない') >= 0);
       assert.strictEqual((hA.match(/data-act="opt"/g) || []).length, 4, 'A は4択');
       assert.ok(hA.indexOf('pd-drill-cardface') >= 0, 'ボードは既存のカード表示');
-      assert.ok(hA.indexOf('1/10') >= 0);
+      assert.ok(hA.indexOf('1/10') >= 0 && hA.indexOf('aria-label="1/10"') >= 0, '進捗は 1/10（aria-label にも）');
       assert.ok(m.items[0].type === 'A' && m.items[1].type === 'B');
 
       // 正解 → reveal・約1.1秒の自動タイマー・記録
@@ -184,13 +184,14 @@ module.exports = {
 
       // ---- CSS の約束 ----
       var css = fs.readFileSync(path.join(CSS, 'ui-est.css'), 'utf8');
-      assert.ok(/\.pd-est-opt\s*\{[^}]*min-height:\s*(5[2-9]|[6-9]\d)px/.test(css), '選択肢は高さ 52px 以上');
-      assert.ok(/\.pd-est-opt-cat\s*\{[^}]*min-height:\s*5[2-9]px/.test(css));
+      assert.ok(/\.pd-est-opt\s*\{[^}]*min-height:\s*(4[8-9]|[5-9]\d)px/.test(css), '選択肢は高さ 48px 以上');
+      assert.ok(/\.pd-est-opt-num\s*\{[^}]*min-height:\s*(6[4-9]|[7-9]\d)px/.test(css), '4択は 64px 以上');
+      assert.ok(/\.pd-est-opt-cat\s*\{[^}]*min-height:\s*(4[8-9]|[5-9]\d)px/.test(css), '線当ては 1 行 48px 以上');
       assert.ok(css.indexOf('outline: none') < 0 && css.indexOf('outline: 0') < 0, 'フォーカス表示を消さない');
       var idx = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
       var sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-      assert.ok(idx.indexOf('css/ui-est.css?v=26') >= 0 && idx.indexOf('js/est.js?v=26') >= 0 && idx.indexOf('js/ui/est.js?v=26') >= 0);
-      assert.ok(sw.indexOf("'./css/ui-est.css'") >= 0 && sw.indexOf("'./js/est.js'") >= 0 && sw.indexOf("'./js/ui/est.js'") >= 0 && sw.indexOf("var V = '26'") >= 0);
+      assert.ok(idx.indexOf('css/ui-est.css?v=27') >= 0 && idx.indexOf('js/est.js?v=27') >= 0 && idx.indexOf('js/ui/est.js?v=27') >= 0);
+      assert.ok(sw.indexOf("'./css/ui-est.css'") >= 0 && sw.indexOf("'./js/est.js'") >= 0 && sw.indexOf("'./js/ui/est.js'") >= 0 && sw.indexOf("var V = '27'") >= 0);
       void home;
     } finally {
       globalThis.setTimeout = realSet;

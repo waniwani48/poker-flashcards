@@ -1,7 +1,8 @@
 /* premise-drill: ui-est。見積もり練習の固有スタイル（.pd-est-* 接頭辞）。
    トークンのみ使用。帯の色は tokens.css の --est-*（白文字 4.5:1 以上）。
    下部固定バー（.pd-bar）・カード面（.pd-drill-cardface）は既存をそのまま使う。
-   375px 幅で横にはみ出さない：グリッドは minmax(0, 1fr)、長い文は折り返す。 */
+   375px 幅で横にはみ出さない：グリッドは minmax(0, 1fr)、長い文は折り返す。
+   出題・終了画面の配置（上＝進捗、中、下＝固定）は app.css の .pd-q-*。 */
 
 .pd-est {
   display: flex;
@@ -85,23 +86,10 @@
 }
 
 /* ---------- 選択肢 ---------- */
-.pd-est-opts {
-  display: grid;
-  gap: var(--gap-1);
-  margin-top: var(--gap-1);
-}
-
-.pd-est-opts-num {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.pd-est-opts-cat {
-  grid-template-columns: minmax(0, 1fr);
-}
-
+/* 並べ方（2×2／縦5行）は app.css の .pd-q-opts。ここは1つ1つの見た目 */
 .pd-est-opt {
   position: relative;
-  min-height: 56px;
+  min-height: 48px;
   padding: 0 8px;
   border: 2px solid var(--line-strong);
   border-radius: var(--r);
@@ -112,7 +100,8 @@
 }
 
 .pd-est-opt-num {
-  font-size: 26px;
+  min-height: 64px;
+  font-size: 30px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -122,7 +111,7 @@
 }
 
 .pd-est-opt-cat {
-  min-height: 52px;
+  min-height: 48px;
   display: flex;
   align-items: center;
   justify-content: space-between;

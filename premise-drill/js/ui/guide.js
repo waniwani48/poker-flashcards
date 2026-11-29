@@ -2,6 +2,8 @@
 //   html(ctx) -> string  純粋（document を使わない）。ctx.guideOpen が記事 id なら詳細、null なら一覧
 //   render(root, ctx)    流し込み＋結線（記事を開く＝ctx.guideOpenItem、一覧へ＝ctx.go('guide')、
 //                        「暗記から」＝ctx.memoStart、「最初の1問へ」＝ctx.next）
+//   講座ノート（PD.notes。合言葉で開く）は一覧の最上段。解錠済みなら記事一覧、未解錠なら合言葉のカード。
+//     詳細は同じ画面で開く（本文は .pd-notes-body）。前へ／次へはノートの並びの中だけで動く
 //   既読は localStorage 'pd_read_v1'（{ v:1, read:{ id: ISO日時 } }）。開いた記事を app が markRead する
 // 他の UI モジュールは参照しない。記事名・著者名・ソルバー数値は書かない。
 var root = typeof window !== 'undefined' ? window : globalThis;
@@ -72,7 +74,7 @@ PD.ui.guide = (function () {
 
   /** 既読にする（初回の日時を残す）。記事 id 以外は無視 */
   function markRead(id) {
-    if (!hasId(id)) return false;
+    if (!canOpen(id)) return false;
     var rec = loadRead();
     if (!rec.read[id]) rec.read[id] = new Date().toISOString();
     return lsSet(JSON.stringify(rec));
@@ -339,6 +341,56 @@ PD.ui.guide = (function () {
   }
   function firstId() { return ARTICLES[0].id; }
 
+  // ---------------------------------------------------------------- 講座ノート（PD.notes）
+
+  function notesApi() {
+    var n = PD.notes;
+    return (n && typeof n.available === 'function' && n.available()) ? n : null;
+  }
+  function notesUnlocked() {
+    var n = notesApi();
+    return !!(n && typeof n.isUnlocked === 'function' && n.isUnlocked());
+  }
+  function noteList() {
+    return notesUnlocked() ? (PD.notes.list() || []) : [];
+  }
+  function hasNote(id) {
+    if (!id || !notesUnlocked()) return false;
+    var l = noteList();
+    for (var i = 0; i < l.length; i++) if (l[i].id === id) return true;
+    return false;
+  }
+  /** 記事（使い方・コラム）か、解錠済みのノートの id か */
+  function canOpen(id) { return hasId(id) || hasNote(id); }
+
+  function notesHtml(read) {
+    var n = notesApi();
+    if (!n) return '';
+    var count = typeof n.count === 'function' ? n.count() : 0;
+    if (!notesUnlocked()) {
+      return '<section class="pd-guide-group pd-notes-group" data-group="notes" aria-labelledby="pd-guide-h-notes">' +
+        '<h2 id="pd-guide-h-notes" class="pd-guide-group-title">講座ノート</h2>' +
+        '<div class="pd-card pd-notes-lock">' +
+          '<p class="pd-notes-lock-title">講座ノート（' + esc(count) + '本）</p>' +
+          '<p class="pd-small pd-mute pd-notes-lock-sub">合言葉を入れると読めます</p>' +
+          '<div class="pd-notes-form">' +
+            '<input type="text" class="pd-input pd-notes-pass" aria-label="合言葉" placeholder="合言葉" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" inputmode="text">' +
+            '<button type="button" class="pd-btn pd-btn-primary pd-notes-open" data-act="notes-unlock">開く</button>' +
+          '</div>' +
+          '<p class="pd-notes-msg pd-small" role="alert" aria-live="polite"></p>' +
+        '</div>' +
+      '</section>';
+    }
+    var items = noteList().map(function (a) {
+      return itemHtml({ id: a.id, title: a.title, summary: a.summary, isNew: false }, read);
+    }).join('');
+    return '<section class="pd-guide-group pd-notes-group" data-group="notes" aria-labelledby="pd-guide-h-notes">' +
+      '<h2 id="pd-guide-h-notes" class="pd-guide-group-title">講座ノート</h2>' +
+      '<ul class="pd-guide-items">' + items + '</ul>' +
+      '<button type="button" class="pd-btn pd-btn-ghost pd-notes-forget" data-act="notes-lock">この端末の鍵を消す</button>' +
+    '</section>';
+  }
+
   // ---------------------------------------------------------------- 一覧
 
   function itemHtml(a, read) {
@@ -367,6 +419,7 @@ PD.ui.guide = (function () {
     var read = loadRead().read;
     return '<div class="pd-guide pd-guide-list-view">' +
       '<h1 class="pd-guide-title">読む</h1>' +
+      notesHtml(read) +
       groupHtml('howto', read) +
       groupHtml('column', read) +
     '</div>';
@@ -401,10 +454,59 @@ PD.ui.guide = (function () {
     '</article>';
   }
 
+  function noteDetailHtml(id) {
+    var l = noteList();
+    var i = -1;
+    for (var k = 0; k < l.length; k++) if (l[k].id === id) { i = k; break; }
+    var a = PD.notes.get(id);
+    var prev = i > 0 ? l[i - 1] : null;
+    var next = i < l.length - 1 ? l[i + 1] : null;
+    var pager =
+      '<nav class="pd-guide-pager" aria-label="前後のノート">' +
+        (prev ? '<button type="button" class="pd-btn pd-btn-ghost pd-guide-prev" data-act="guide-open" data-id="' + esc(prev.id) + '"><span class="pd-guide-pager-dir">← 前へ</span><span class="pd-guide-pager-title">' + esc(prev.title) + '</span></button>' : '<span></span>') +
+        (next ? '<button type="button" class="pd-btn pd-btn-ghost pd-guide-next" data-act="guide-open" data-id="' + esc(next.id) + '"><span class="pd-guide-pager-dir">次へ →</span><span class="pd-guide-pager-title">' + esc(next.title) + '</span></button>' : '<span></span>') +
+      '</nav>';
+    return '<article class="pd-guide pd-guide-detail pd-notes-detail" data-id="' + esc(id) + '">' +
+      '<button type="button" class="pd-btn pd-btn-ghost pd-guide-back" data-act="guide-back">← 一覧</button>' +
+      '<p class="pd-guide-eyebrow pd-mono">講座ノート</p>' +
+      '<h1 class="pd-guide-title">' + esc(a.title) + '</h1>' +
+      '<div class="pd-notes-body">' + a.html + '</div>' +
+      pager +
+    '</article>';
+  }
+
   function html(ctx) {
     var id = ctx && ctx.guideOpen;
     if (id && hasId(id)) return detailHtml(ctx, id);
+    if (id && hasNote(id)) return noteDetailHtml(id);
     return listHtml();
+  }
+
+  /** 合言葉の欄から開く。入力値は保存しない（保存は PD.notes 側） */
+  function tryUnlock(rootEl, ctx) {
+    var n = notesApi();
+    if (!n || typeof rootEl.querySelector !== 'function') return;
+    var input = rootEl.querySelector('.pd-notes-pass');
+    var btn = rootEl.querySelector('.pd-notes-open');
+    var msg = rootEl.querySelector('.pd-notes-msg');
+    if (!input) return;
+    var pass = String(input.value || '');
+    function busy(on) {
+      input.disabled = on;
+      if (btn) btn.disabled = on;
+    }
+    if (!pass.trim()) { if (msg) msg.textContent = '合言葉を入れてください。'; return; }
+    busy(true);
+    if (msg) msg.textContent = '開いています…';
+    return Promise.resolve().then(function () { return n.unlock(pass); }).catch(function () { return false; }).then(function (ok) {
+      if (ok) {
+        if (typeof ctx.go === 'function') ctx.go('guide');
+        return true;
+      }
+      busy(false);
+      if (msg) msg.textContent = '合言葉が違います。もう一度入れてください。';
+      return false;
+    });
   }
 
   function render(rootEl, ctx) {
@@ -412,6 +514,13 @@ PD.ui.guide = (function () {
     ctx = ctx || {};
     rootEl.innerHTML = html(ctx);
     if (typeof rootEl.addEventListener !== 'function') return;
+    rootEl.addEventListener('keydown', function (ev) {
+      var t = ev && ev.target;
+      if (!ev || ev.key !== 'Enter' || !t || typeof t.closest !== 'function') return;
+      if (!t.closest('.pd-notes-pass')) return;
+      if (typeof ev.preventDefault === 'function') ev.preventDefault();
+      tryUnlock(rootEl, ctx);
+    });
     rootEl.addEventListener('click', function (ev) {
       var t = ev && ev.target;
       if (!t || typeof t.closest !== 'function') return;
@@ -420,6 +529,11 @@ PD.ui.guide = (function () {
       var act = a.getAttribute('data-act');
       if (act === 'guide-open') {
         if (typeof ctx.guideOpenItem === 'function') ctx.guideOpenItem(a.getAttribute('data-id'));
+      } else if (act === 'notes-unlock') {
+        tryUnlock(rootEl, ctx);
+      } else if (act === 'notes-lock') {
+        if (PD.notes && typeof PD.notes.lock === 'function') PD.notes.lock();
+        if (typeof ctx.go === 'function') ctx.go('guide');
       } else if (act === 'guide-back') {
         if (typeof ctx.go === 'function') ctx.go('guide');
       } else if (act === 'guide-memo' || act === 'guide-drill') {
@@ -436,6 +550,8 @@ PD.ui.guide = (function () {
     html: html,
     render: render,
     hasId: hasId,
+    canOpen: canOpen,
+    tryUnlock: tryUnlock,
     firstId: firstId,
     loadRead: loadRead,
     markRead: markRead,

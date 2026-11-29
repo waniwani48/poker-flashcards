@@ -338,6 +338,14 @@
   font-weight: 600;
 }
 
+/* 練習の操作：ラベルの下の補足 */
+.pd-settings-pref-note {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
 /* ---- リセット（ink の枠だけ。umber は使わない） ---- */
 /* ---- BB の守りレンジ 13×13 ---- */
 .pd-range-grid {

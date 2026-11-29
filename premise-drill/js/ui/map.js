@@ -3,6 +3,8 @@
 // 数字は表示しない。count / streak は data 属性に置き、見た目は css/ui-map.css に委ねる。
 // 行末「安定」バッジ＝PD.gaps.stableFamilies（⑨と同一関数）。下部に追加欄の履歴。セルタップでログ一覧。
 // mini(ctx) は Home 用の縮小版：行ラベル無し・次に出る族を強調しない。
+// その上に「見積もりの地図」（emapHtml）：行＝区分6、列＝ボードの種類6。見積もりの記録（PD.est.mapData）から作り、
+// 3件未満のマスは空（件数だけ）、3件以上は正答率（%）。マスを押すと、その区分×ボードの種類だけの10問を始める（ctx.estStart）。
 var root = typeof window !== 'undefined' ? window : globalThis;
 var PD = root.PD = root.PD || {};
 PD.ui = PD.ui || {};
@@ -182,6 +184,118 @@ PD.ui.map = (function () {
     return out;
   }
 
+  // ---- 見積もりの地図 ----
+
+  function estApi() { return PD.est || null; }
+
+  function emapSit(ctx, sits) {
+    var sit = (ctx && ctx.estMapSit) || 'all';
+    return (sit !== 'all' && sits.indexOf(sit) < 0) ? 'all' : sit;
+  }
+
+  function emapCellText(c) {
+    if (c.n >= 3) return c.pct + '%（' + c.ok + '/' + c.n + '）';
+    return c.n ? c.n + '件（3件未満）' : '回答なし';
+  }
+
+  function emapCellHtml(row, c, blocked) {
+    var api = estApi();
+    var off = blocked && row.cat === 'line';
+    var inner = c.n >= 3
+      ? '<span class="pd-emap-pct pd-mono">' + c.pct + '<span class="pd-emap-unit">%</span></span>'
+      : (c.n ? '<span class="pd-emap-n pd-mono">' + c.n + '件</span>' : '');
+    return (
+      '<button type="button" class="pd-emap-cell" data-act="emap-go" data-level="' + c.level + '" data-n="' + c.n + '"' +
+        ' data-cat="' + esc(row.cat) + '" data-bcls="' + esc(c.bcls) + '"' +
+        (off ? ' disabled aria-disabled="true"' : '') +
+        ' aria-label="' + esc(row.label + ' × ' + api.BCLS_LABEL[c.bcls] + '：' + emapCellText(c) + (off ? '（線当ては受ける側のシチュエーションだけ）' : '。このマスを10問')) + '">' +
+        inner +
+      '</button>'
+    );
+  }
+
+  /** 見積もりの地図のカード（純粋）。記録が無くても枠は出す */
+  function emapHtml(ctx) {
+    var api = estApi();
+    if (!api || typeof api.mapData !== 'function') return '';
+    var rec = api.loadRec();
+    var sits = api.recSits(rec);
+    var sit = emapSit(ctx, sits);
+    var d = api.mapData(rec, sit);
+    var blocked = api.lineBlocked(sit);
+
+    function chip(id, label) {
+      var on = id === sit;
+      return '<button type="button" class="pd-chip pd-emap-chip' + (on ? ' on' : '') + '" data-act="emap-sit" data-v="' + esc(id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(label) + '</button>';
+    }
+    var chips = '<div class="pd-emap-chips" role="group" aria-label="シチュエーションで絞り込む">' + chip('all', 'すべて') +
+      sits.map(function (id) { var s = api.sitById(id); return chip(id, (s && (s.short || s.label)) || id); }).join('') + '</div>';
+
+    var line;
+    if (d.worst) {
+      var w = d.worst;
+      line =
+        '<div class="pd-emap-worst">' +
+          '<p class="pd-emap-worst-text">いちばん外している：<b>' + esc(api.MAP_LABEL[w.cat]) + ' × ' + esc(api.BCLS_LABEL[w.bcls]) + '</b>' +
+            '<span class="pd-mono">（' + w.ok + '/' + w.n + '）</span></p>' +
+          '<button type="button" class="pd-btn pd-btn-primary pd-emap-go" data-act="emap-go" data-cat="' + esc(w.cat) + '" data-bcls="' + esc(w.bcls) + '">ここを10問</button>' +
+        '</div>';
+    } else {
+      line =
+        '<div class="pd-emap-worst">' +
+          '<p class="pd-emap-worst-text">見積もりを10問やると、ここに地図が出ます</p>' +
+          '<button type="button" class="pd-btn pd-btn-primary pd-emap-go" data-act="emap-start">見積もりを始める</button>' +
+        '</div>';
+    }
+
+    var head = '<span class="pd-emap-corner" aria-hidden="true"></span>' +
+      api.BOARD_CLASSES.map(function (b) { return '<span class="pd-emap-col" aria-hidden="true">' + esc(api.BCLS_SHORT[b]) + '</span>'; }).join('');
+    var body = d.rows.map(function (row) {
+      var off = blocked && row.cat === 'line';
+      return '<span class="pd-emap-rowlabel"' + (off ? ' data-off="1"' : '') + '>' + esc(row.label) + '</span>' +
+        row.cells.map(function (c) { return emapCellHtml(row, c, blocked); }).join('');
+    }).join('');
+
+    var legend =
+      '<ul class="pd-emap-legend pd-small pd-mute">' +
+        '<li><i class="pd-emap-key" data-level="weak" aria-hidden="true"></i>50%未満</li>' +
+        '<li><i class="pd-emap-key" data-level="mid" aria-hidden="true"></i>50〜79%</li>' +
+        '<li><i class="pd-emap-key" data-level="good" aria-hidden="true"></i>80%以上</li>' +
+        '<li><i class="pd-emap-key" data-level="empty" aria-hidden="true"></i>3件未満（件数だけ）</li>' +
+      '</ul>' +
+      '<p class="pd-small pd-mute pd-emap-cols">ドライ＝ドライ・ハイ／BW＝ブロードウェイSD／ペア＝ペアボード／モノ＝モノトーン。マスを押すと、そこだけ10問。' +
+        (blocked ? '線当ては受ける側のシチュエーションだけなので、いまは押せません。' : '') + '</p>';
+
+    return (
+      '<section class="pd-card pd-emap" aria-labelledby="pd-emap-h">' +
+        '<h2 id="pd-emap-h" class="pd-emap-title">見積もりの地図</h2>' +
+        chips + line +
+        '<div class="pd-emap-grid" role="group" aria-label="見積もりの地図：区分×ボードの種類">' + head + body + '</div>' +
+        legend +
+      '</section>'
+    );
+  }
+
+  /** ホーム用：見積もりの記録があるときの要約（区分6つの正答率を横棒で。3件未満は「—」）。記録が無ければ空文字 */
+  function estSummaryHtml() {
+    var api = estApi();
+    if (!api || typeof api.catSummary !== 'function') return '';
+    var rec;
+    try { rec = api.loadRec(); } catch (e) { return ''; }
+    if (!api.hasRecords(rec)) return '';
+    var rows = api.catSummary(rec).map(function (c) {
+      var lv = c.pct === null ? 'empty' : (c.pct < 50 ? 'weak' : (c.pct < 80 ? 'mid' : 'good'));
+      return (
+        '<div class="pd-home-ebar" data-level="' + lv + '">' +
+          '<span class="pd-home-ebar-label">' + esc(c.label) + '</span>' +
+          '<span class="pd-home-ebar-track" aria-hidden="true"><i style="width:' + (c.pct === null ? 0 : c.pct) + '%"></i></span>' +
+          '<span class="pd-home-ebar-val pd-mono">' + (c.pct === null ? '—' : c.pct + '%') + '</span>' +
+        '</div>'
+      );
+    }).join('');
+    return '<div class="pd-home-ebars" role="group" aria-label="見積もりの区分ごとの正答率">' + rows + '</div>';
+  }
+
   // ---- Map 本体 ----
 
   function headerHtml() {
@@ -346,6 +460,7 @@ PD.ui.map = (function () {
   function html(ctx) {
     return (
       '<div class="pd-map">' +
+        emapHtml(ctx) +
         '<header class="pd-map-top">' +
           '<h2 class="pd-map-title">弱点マップ</h2>' +
           '<p class="pd-small pd-mute">あなたの弱点をマッピングします。行＝出題済みのボード種類、列＝5つの外し方。沈んだマスが再発、輪は連続クリア。タップで記録が出ます。</p>' +
@@ -359,6 +474,30 @@ PD.ui.map = (function () {
 
   // ---- 公開 ----
 
+  /** 見積もりの地図の操作：絞り込み（その場で描き直す）／マス・ボタン（10問を始める）／始める */
+  function bindEmap(rootEl, ctx) {
+    if (typeof rootEl.addEventListener !== 'function') return;
+    rootEl.addEventListener('click', function (ev) {
+      var t = ev && ev.target;
+      if (!t || typeof t.closest !== 'function') return;
+      var a = t.closest('[data-act^="emap-"]');
+      if (!a || (typeof rootEl.contains === 'function' && !rootEl.contains(a))) return;
+      if (a.disabled || a.getAttribute('aria-disabled') === 'true') return;
+      if (typeof ev.preventDefault === 'function') ev.preventDefault();
+      var act = a.getAttribute('data-act');
+      if (act === 'emap-sit') {
+        ctx.estMapSit = a.getAttribute('data-v') || 'all';
+        var card = rootEl.querySelector('.pd-emap');
+        if (card) card.outerHTML = emapHtml(ctx);
+      } else if (act === 'emap-go') {
+        var sit = ctx.estMapSit && ctx.estMapSit !== 'all' ? ctx.estMapSit : 'random';
+        if (typeof ctx.estStart === 'function') ctx.estStart(sit, { cat: a.getAttribute('data-cat'), bcls: a.getAttribute('data-bcls') });
+      } else if (act === 'emap-start') {
+        if (typeof ctx.estQuick === 'function') ctx.estQuick();
+      }
+    });
+  }
+
   /**
    * @param {HTMLElement} rootEl
    * @param {Ctx} ctx
@@ -368,6 +507,7 @@ PD.ui.map = (function () {
     ctx = ctx || {};
     rootEl.innerHTML = html(ctx);
     if (typeof rootEl.querySelector !== 'function') return;
+    bindEmap(rootEl, ctx);
     var grid = rootEl.querySelector('.pd-map-grid');
     var slot = rootEl.querySelector('.pd-map-logs-slot');
     if (!grid || !slot || typeof grid.addEventListener !== 'function') return;
@@ -388,6 +528,8 @@ PD.ui.map = (function () {
   return {
     render: render,
     mini: mini,
+    emapHtml: emapHtml,
+    estSummaryHtml: estSummaryHtml,
     // 補助（契約外・テスト用）
     familyLabel: familyLabel,
     cellHtml: cellHtml,

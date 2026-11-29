@@ -417,3 +417,154 @@ button.pd-map-cell:active:not([aria-pressed="true"]) {
     transition: none;
   }
 }
+
+/* ---------- 見積もりの地図（行＝区分6、列＝ボードの種類6）。.pd-emap-* ----------
+   マスの地：50%未満＝赤系（--est-weak-bg）／50〜79%＝--surface-3／80%以上＝--lamp 系（--est-good-bg）。
+   数字（%）が必ず出るので色だけに頼らない。3件未満は薄い枠だけ（件数は小さく）。375px で横にはみ出さない。 */
+.pd-map > .pd-card + .pd-card { margin-top: 0; }
+
+.pd-emap {
+  padding: 12px;
+  min-width: 0;
+}
+
+.pd-emap-title {
+  margin: 0 0 var(--gap-1);
+  font-size: 18px;
+  letter-spacing: 0.04em;
+}
+
+.pd-emap-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: var(--gap-1);
+}
+
+.pd-emap-chip {
+  min-height: 36px;
+  max-width: 100%;
+}
+
+.pd-emap-worst {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-1);
+  margin-bottom: var(--gap-1);
+}
+
+.pd-emap-worst-text {
+  flex: 1 1 160px;
+  min-width: 0;
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.pd-emap-go {
+  flex: none;
+  min-height: 44px;
+}
+
+.pd-emap-grid {
+  display: grid;
+  grid-template-columns: 68px repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  align-items: center;
+}
+
+.pd-emap-col {
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--mute);
+  overflow-wrap: anywhere;
+}
+
+.pd-emap-rowlabel {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.pd-emap-rowlabel[data-off="1"] {
+  color: var(--mute);
+}
+
+.pd-emap-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 48px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pd-emap-cell[data-level="weak"] { background: var(--est-weak-bg); border-color: var(--umber); }
+.pd-emap-cell[data-level="mid"] { background: var(--surface-3); border-color: var(--line-strong); }
+.pd-emap-cell[data-level="good"] { background: var(--est-good-bg); border-color: var(--lamp-deep); }
+
+.pd-emap-cell[data-level="empty"] { border-style: dashed; }
+
+.pd-emap-cell:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.pd-emap-cell:not(:disabled):active {
+  filter: brightness(1.25);
+}
+
+.pd-emap-unit {
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.pd-emap-n {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--mute);
+}
+
+.pd-emap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: var(--gap-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pd-emap-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pd-emap-key {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.pd-emap-key[data-level="weak"] { background: var(--est-weak-bg); border-color: var(--umber); }
+.pd-emap-key[data-level="mid"] { background: var(--surface-3); border-color: var(--line-strong); }
+.pd-emap-key[data-level="good"] { background: var(--est-good-bg); border-color: var(--lamp-deep); }
+.pd-emap-key[data-level="empty"] { border-style: dashed; }
+
+.pd-emap-cols {
+  margin: 6px 0 0;
+  line-height: 1.6;
+}

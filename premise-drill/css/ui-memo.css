@@ -196,22 +196,16 @@
   line-height: 1.5;
 }
 
-.pd-memo-opts {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--gap-1);
-  margin-top: var(--gap-1);
-}
-
+/* 並べ方（2×2）は app.css の .pd-q-opts。ここは1つ1つの見た目 */
 .pd-memo-opt {
   position: relative;
-  min-height: 56px;
+  min-height: 64px;
   padding: 0 4px;
   border: 2px solid var(--line-strong);
   border-radius: var(--r);
   background: var(--surface-2);
   color: var(--ink);
-  font-size: 26px;
+  font-size: 30px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   cursor: pointer;

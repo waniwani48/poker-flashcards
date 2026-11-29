@@ -414,7 +414,28 @@ PD.ui.memo = (function () {
     return (r && typeof r === 'object' && 'pick' in r) ? r : null;
   }
 
+  /** 中（問い・答え合わせ）。選択肢は下の固定部分（pickDock）にある */
   function pickHtml(m, item, revealed) {
+    var card = (item && item.card) || {};
+    var res = revealed ? pickRes(m) : null;
+    var out = (
+      '<p class="pd-memo-sit"><span class="pd-memo-sit-chip">' + esc(card.sit) + '</span>' +
+        (item && item.retry ? '<span class="pd-memo-retry pd-small pd-mute">もう一度</span>' : '') + '</p>' +
+      '<h2 class="pd-memo-question">' + esc(card.q) + '</h2>'
+    );
+    if (res) {
+      if (res.unknown) {
+        out += '<p class="pd-memo-expect-line">答え：<span class="pd-mono">' + esc(card.a) + '%</span></p>';
+      } else {
+        out += '<p class="pd-memo-verdict" data-ok="' + (res.ok ? '1' : '0') + '">' + (res.ok ? '○ 正解' : '× 不正解') + '</p>';
+      }
+      if (card.note) out += '<p class="pd-memo-mnemo pd-small">覚え方：' + esc(card.note) + '</p>';
+    }
+    return out;
+  }
+
+  /** 下の固定部分：4択（2×2）。答えた後も選択肢はその場に残して正誤を示す */
+  function pickOptsHtml(m, item, revealed) {
     var card = (item && item.card) || {};
     var res = revealed ? pickRes(m) : null;
     var opts = Array.isArray(card.opts) ? card.opts : [];
@@ -432,35 +453,33 @@ PD.ui.memo = (function () {
         '</button>'
       );
     }).join('');
-    var out = (
-      '<p class="pd-memo-sit"><span class="pd-memo-sit-chip">' + esc(card.sit) + '</span>' +
-        (item && item.retry ? '<span class="pd-memo-retry pd-small pd-mute">もう一度</span>' : '') + '</p>' +
-      '<h2 class="pd-memo-question">' + esc(card.q) + '</h2>' +
-      '<div class="pd-memo-opts" role="group" aria-label="選択肢（%）">' + btns + '</div>'
-    );
-    if (res) {
-      if (res.unknown) {
-        out += '<p class="pd-memo-expect-line">答え：<span class="pd-mono">' + esc(card.a) + '%</span></p>';
-      } else {
-        out += '<p class="pd-memo-verdict" data-ok="' + (res.ok ? '1' : '0') + '">' + (res.ok ? '○ 正解' : '× 不正解') + '</p>';
-      }
-      if (card.note) out += '<p class="pd-memo-mnemo pd-small">覚え方：' + esc(card.note) + '</p>';
-    }
-    return out;
+    return '<div class="pd-q-opts pd-memo-opts" role="group" aria-label="選択肢（%）">' + btns + '</div>';
+  }
+
+  function pickTop(m) {
+    var total = (m && Array.isArray(m.items)) ? m.items.length : 0;
+    var idx = (m && typeof m.idx === 'number') ? m.idx : 0;
+    if (PD.util && typeof PD.util.quizTop === 'function') return PD.util.quizTop(idx, total, m && m.marks);
+    return progressHtml(m);
   }
 
   function pickScreen(m, item, revealed) {
-    var bar = revealed
-      ? '<button type="button" class="pd-btn pd-btn-primary" data-act="pick-next">次へ</button>'
-      : '<button type="button" class="pd-btn pd-btn-ghost" data-act="unknown">わからない</button>';
+    var slot = revealed
+      ? '<button type="button" class="pd-btn pd-btn-primary pd-q-next" data-act="pick-next">次へ</button>'
+      : '<button type="button" class="pd-q-unknown" data-act="unknown">わからない</button>';
     return (
-      '<div class="pd-memo pd-memo-' + (revealed ? 'reveal' : 'ask') + '" data-phase="' + (revealed ? 'reveal' : 'ask') + '">' +
-        progressHtml(m) +
-        '<section class="pd-card pd-memo-q" data-kind="pick">' +
-          pickHtml(m, item, revealed) +
-        '</section>' +
-      '</div>' +
-      '<div class="pd-bar pd-memo-bar">' + bar + '</div>'
+      '<div class="pd-q pd-memo pd-memo-' + (revealed ? 'reveal' : 'ask') + '" data-phase="' + (revealed ? 'reveal' : 'ask') + '" data-opts="num">' +
+        pickTop(m) +
+        '<div class="pd-q-mid">' +
+          '<section class="pd-card pd-memo-q" data-kind="pick">' +
+            pickHtml(m, item, revealed) +
+          '</section>' +
+        '</div>' +
+        '<div class="pd-q-dock">' +
+          pickOptsHtml(m, item, revealed) +
+          '<div class="pd-q-slot">' + slot + '</div>' +
+        '</div>' +
+      '</div>'
     );
   }
 

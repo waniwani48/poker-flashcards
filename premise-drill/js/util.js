@@ -1,5 +1,6 @@
 // premise-drill: PD.util（T0）。純粋・依存なし。SPEC ⑫ の契約：
 //   esc / id / today / rng(mulberry32) / pick / weighted / clamp
+// 加えて、タップ式の出題画面（見積もり・暗記 pick）が共有する上部の組み立て quizTop。
 var root = typeof window !== 'undefined' ? window : globalThis;
 var PD = root.PD = root.PD || {};
 
@@ -80,8 +81,33 @@ PD.util = (function () {
     return Math.min(hi, Math.max(lo, n));
   }
 
+  /**
+   * タップ式の出題画面の上部：左に「×」（練習タブへ戻る）、中央に問題数ぶんの区切りの進捗バー、右に「3/10」。
+   * marks[i] = 'ok'（正解）|'ng'（不正解）|'unk'（わからない）|それ以外（未回答）。色だけに頼らないよう aria-label に「3/10」を持たせる。
+   * 純粋（document 不使用）。
+   */
+  function quizTop(idx, total, marks) {
+    idx = Math.max(0, Number(idx) || 0);
+    total = Math.max(0, Number(total) || 0);
+    marks = Array.isArray(marks) ? marks : [];
+    var label = (idx + 1) + '/' + total;
+    var segs = '';
+    for (var i = 0; i < total; i++) {
+      var r = (marks[i] === 'ok' || marks[i] === 'ng' || marks[i] === 'unk') ? marks[i] : 'todo';
+      segs += '<i class="pd-q-seg" data-r="' + r + '"' + (i === idx ? ' data-cur="1"' : '') + '></i>';
+    }
+    return (
+      '<div class="pd-q-top">' +
+        '<button type="button" class="pd-q-x" data-go="home" aria-label="練習タブへ戻る（ここまでの記録は保存済み）"><span aria-hidden="true">×</span></button>' +
+        '<div class="pd-q-prog" role="img" aria-label="' + label + '">' + segs + '</div>' +
+        '<span class="pd-q-count pd-mono" aria-hidden="true">' + label + '</span>' +
+      '</div>'
+    );
+  }
+
   return {
     esc: esc,
+    quizTop: quizTop,
     id: id,
     today: today,
     rng: rng,

@@ -108,7 +108,27 @@ PD.ui.home = (function () {
     );
   }
 
+  /** 見積もりの記録があるときの要約（区分6つの正答率の横棒）。無ければ空文字 */
+  function estSummary() {
+    if (PD.ui && PD.ui.map && typeof PD.ui.map.estSummaryHtml === 'function') {
+      try { return PD.ui.map.estSummaryHtml() || ''; } catch (e) { return ''; }
+    }
+    return '';
+  }
+
   function gridHtml(ctx) {
+    var est = estSummary();
+    if (est) {
+      return (
+        '<a class="pd-card pd-home-grid pd-home-grid-est" href="#map" data-go="map" aria-label="弱点タブの見積もりの地図を開く">' +
+          '<span class="pd-home-grid-head">' +
+            '<span class="pd-home-grid-title">弱点マップ</span>' +
+            '<span class="pd-home-grid-hint pd-small pd-mute">見積もりの正答率</span>' +
+          '</span>' +
+          est +
+        '</a>'
+      );
+    }
     var mini = miniHtml(ctx);
     var body = mini
       ? mini

@@ -43,7 +43,7 @@ PD.ui.settings = (function () {
     { id: 1, label: '小数1桁' },
     { id: 2, label: '小数2桁' }
   ];
-  var CARDS = ['claude', 'range', 'wizard', 'extra', 'memo', 'feedback', 'data', 'reset'];
+  var CARDS = ['claude', 'range', 'wizard', 'extra', 'memo', 'practice', 'feedback', 'data', 'reset'];
   var FB_CLEAR_CONFIRM = '開発コメントを全部消す。コピー済みであることを確認して。\n本当に消す？';
   var RANGE_STATE_LABEL = { fold: 'フォールド', call: 'コール', '3bet': '3bet', mix: '混合' };
   var RANGE_CLEAR_CONFIRM = 'レンジ表の自分の編集を消して、同梱の初期値に戻す。\n本当に戻す？';
@@ -96,7 +96,7 @@ PD.ui.settings = (function () {
     return {
       version: 1, stage: 1,
       settings: { wizardNode: 'cb', wizardBfacing: 'unknown', wizardBetDecimals: 1, sizes: [33, 50],
-                  extraFields: [], pendingExtra: [], speedUnlockedAt: null },
+                  extraFields: [], pendingExtra: [], speedUnlockedAt: null, estAutoNext: true, vibrate: true },
       recurrence: {}, familyStats: {},
       counters: { committed: 0, live: 0, speed: 0, liveToday: { date: todayStr(), n: 0 } }
     };
@@ -401,6 +401,36 @@ PD.ui.settings = (function () {
     '</section>';
   }
 
+  // ---- 練習の操作（見積もり・暗記のタップ式の出題） ----
+  var PREFS = [
+    { id: 'estAutoNext', label: '正解したら自動で次へ', note: 'オフなら、正解でも「次へ」を押すまで待つ' },
+    { id: 'vibrate', label: '振動で知らせる', note: '正解は短く、不正解は2回。振動に対応していない端末では何も起きない' }
+  ];
+
+  function prefOn(s, id) { return !!s && s[id] !== false; }
+
+  function cardPractice(ctx) {
+    var s = ensureState(ctx);
+    var items = PREFS.map(function (p) {
+      return (
+        '<li class="pd-settings-memo-item">' +
+          '<span class="pd-settings-memo-label">' + esc(p.label) +
+            '<span class="pd-small pd-mute pd-settings-pref-note">' + esc(p.note) + '</span></span>' +
+          '<label class="pd-settings-switch">' +
+            '<input type="checkbox" data-act="pref" data-id="' + esc(p.id) + '"' + (prefOn(s, p.id) ? ' checked' : '') + '>' +
+            '<span class="pd-settings-track" aria-hidden="true"></span>' +
+            '<span class="pd-sr">' + esc(p.label) + '</span>' +
+          '</label>' +
+        '</li>'
+      );
+    }).join('');
+    return '<section class="pd-card pd-settings-card" data-card="practice">' +
+      kicker('練習') +
+      '<h2>出題の操作</h2>' +
+      '<ul class="pd-settings-memo-list">' + items + '</ul>' +
+    '</section>';
+  }
+
   // ---- データ（エクスポート・インポート） ----
   function cardData(ctx) {
     var n = Array.isArray(ctx.log) ? ctx.log.length : 0;
@@ -516,6 +546,7 @@ PD.ui.settings = (function () {
       case 'wizard': return cardWizard(ctx);
       case 'extra': return cardExtra(ctx);
       case 'memo': return cardMemo(ctx);
+      case 'practice': return cardPractice(ctx);
       case 'feedback': return cardFeedback(ctx);
       case 'data': return cardData(ctx);
       case 'reset': return cardReset(ctx);
@@ -607,6 +638,18 @@ PD.ui.settings = (function () {
   }
 
   /** val = { id, enabled } */
+  /** val = { id, enabled }。見積もり・暗記 pick の操作設定（ctx.state.settings に保存） */
+  function actPref(ctx, val) {
+    var s = ensureState(ctx);
+    var id = val && val.id;
+    var known = null;
+    for (var i = 0; i < PREFS.length; i++) if (PREFS[i].id === id) known = PREFS[i];
+    if (!known) return result(false, '未知の設定');
+    s[id] = !!(val && val.enabled);
+    saveState(ctx);
+    return result(true, '「' + known.label + '」を' + (s[id] ? 'オン' : 'オフ') + 'にした');
+  }
+
   function actMemoDeck(ctx, val) {
     var m = PD.memo;
     if (!has(m, 'loadState') || !has(m, 'saveState')) return result(false, '暗記レーンが見つからない');
@@ -698,6 +741,7 @@ PD.ui.settings = (function () {
       case 'extra-toggle': return actExtraToggle(ctx, val);
       case 'extra-revive': return actExtraRevive(ctx, val);
       case 'memo-deck': return actMemoDeck(ctx, val);
+      case 'pref': return actPref(ctx, val);
       case 'memo-reset': return actMemoReset(ctx);
       case 'range-cell': return actRangeCell(ctx, val);
       case 'range-clear': return actRangeClear(ctx);
@@ -973,13 +1017,17 @@ PD.ui.settings = (function () {
       r = apply(ctx, 'memo-deck', { id: target.getAttribute('data-id'), enabled: target.checked });
       if (!r.ok) target.checked = !target.checked;
       toast(ctx, r.msg);
+    } else if (act === 'pref') {
+      r = apply(ctx, 'pref', { id: target.getAttribute('data-id'), enabled: target.checked });
+      if (!r.ok) target.checked = !target.checked;
+      toast(ctx, r.msg);
     } else if (act === 'import-file') {
       onImportFile(el, ctx, target);
     }
   }
 
   // change で扱う data-act（click では素通しして既定動作を残す）
-  var CHANGE_ACTS = { model: true, 'extra-toggle': true, 'import-file': true, 'memo-deck': true };
+  var CHANGE_ACTS = { model: true, 'extra-toggle': true, 'import-file': true, 'memo-deck': true, pref: true };
 
   function bind(el, ctx) {
     el.addEventListener('click', function (ev) {

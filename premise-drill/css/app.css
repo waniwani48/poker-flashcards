@@ -553,3 +553,174 @@ body:has(.pd-bar) .pd-toast {
     transform: translate(-50%, 0);
   }
 }
+
+/* ---------- タップ式の出題画面（見積もり・暗記 pick 共通。片手の親指向け） ----------
+   上＝進捗バーと「×」（上に貼り付く）／中＝問い・答え合わせ（長いときはここが流れる）／
+   下＝画面下に固定（選択肢＋「わからない」。答えた後は同じ場所に「次へ」）。
+   中の下には固定部分と同じ高さの余白（--dock-h）を取り、内容を隠さない。出題画面ではアプリのヘッダーを畳む。 */
+.pd-q {
+  --q-opt: 64px;    /* 4択（2×2）1つの高さ */
+  --q-row: 48px;    /* 線当て（縦5行）1行の高さ */
+  --q-slot: 48px;   /* 「わからない」／「次へ」の場所 */
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-1);
+  min-width: 0;
+}
+
+body:has(.pd-q) .pd-header {
+  display: none;
+}
+
+.pd-q[data-opts="num"] {
+  --dock-h: calc(var(--q-opt) * 2 + 8px + 8px + var(--q-slot) + 16px);
+}
+
+.pd-q[data-opts="cat"] {
+  --dock-h: calc(var(--q-row) * 5 + 6px * 4 + 8px + var(--q-slot) + 16px);
+}
+
+.pd-q[data-opts="done"] {
+  --dock-h: calc(var(--q-row) * 3 + 8px * 2 + 16px);
+}
+
+.pd-q-mid {
+  min-width: 0;
+  padding-bottom: calc(var(--dock-h, 208px) + env(safe-area-inset-bottom) + 8px);
+}
+
+.pd-q-top {
+  position: sticky;
+  top: env(safe-area-inset-top);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-1);
+  min-height: 52px;
+  background: var(--bg);
+}
+
+.pd-q-x {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--ink);
+  font-size: 28px;
+  line-height: 1;
+}
+
+.pd-q-x:active {
+  background: var(--surface-2);
+}
+
+.pd-q-prog {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 14px;
+}
+
+.pd-q-seg {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-3);
+}
+
+.pd-q-seg[data-r="ok"] { background: var(--lamp); }
+.pd-q-seg[data-r="ng"] { background: var(--umber); }
+.pd-q-seg[data-r="unk"] { background: var(--mute); }
+
+/* いまの問い：太くして白い縁を付ける（色だけに頼らない） */
+.pd-q-seg[data-cur="1"] {
+  height: 12px;
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.pd-q-count {
+  flex: none;
+  min-width: 44px;
+  text-align: right;
+  font-size: 14px;
+  color: var(--mute);
+}
+
+/* 条件を緩めたときの1行 */
+.pd-q-relax {
+  margin: 0 0 var(--gap-1);
+  padding: 6px 10px;
+  border-left: 3px solid var(--truth);
+  color: var(--ink);
+  line-height: 1.5;
+}
+
+.pd-q-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  max-width: 480px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.pd-q-opts {
+  display: grid;
+  gap: 8px;
+}
+
+.pd-q[data-opts="num"] .pd-q-opts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pd-q[data-opts="cat"] .pd-q-opts {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.pd-q-slot {
+  display: flex;
+  align-items: center;
+  height: var(--q-slot);
+}
+
+.pd-q-unknown {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--mute);
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.pd-q-unknown:active {
+  background: var(--surface-2);
+}
+
+.pd-q-next,
+.pd-q-act {
+  width: 100%;
+  min-height: 48px;
+}
+
+.pd-q-dock-done {
+  gap: 8px;
+}

@@ -1,6 +1,8 @@
 // premise-drill: PD.est。「見積もり」練習の中身（純粋ロジック＋記録の保存）。DOM は触らない。
 //   breakdown(sitId, board)  : ボード上の自レンジを5区分に分けた割合（合計100）。レンジ表からコンボを数えて出す
 //   buildSession(sel, n, rng): n 問の出題を作る（A＝内訳当て／B＝線当て）。rng は [0,1) を返す関数で差し替え可
+//     第1引数にオブジェクト { sit, cat, bcls, n, rec?, rng? } も渡せる（区分・ボードの種類で絞る）。buildSessionInfo は { items, note } を返す
+//   mapData / worstCell / catSummary : 記録（pd_est_v1）から「見積もりの地図」（区分6×ボードの種類6）を作る
 //   recordAnswer / loadRec / saveRec : localStorage 'pd_est_v1'（シチュエーション｜種類｜区分｜ボードの種類 ごとの回数）
 // 区分の定義：pairPlus（ポケット／ボードと同ランク／ストレート・フラッシュ完成）→ draw（ペア以上でないものだけ。
 //   フラッシュドロー or ストレートドロー）→ aHigh → kHigh → rest。ボードと被るコンボは除く。
@@ -36,6 +38,14 @@ PD.est = (function () {
   var SIZES = [33, 50, 75];
   var ALPHA_FALLBACK = { 33: 30, 50: 40, 75: 50 };
   var AMBIGUOUS_PT = 3;
+  /** 地図の行（記録のキー）。air＝降りる原資、line＝線当て（種類 B の回答） */
+  var MAP_CATS = ['pairPlus', 'draw', 'air', 'aHigh', 'kHigh', 'line'];
+  var MAP_LABEL = { pairPlus: 'ペア以上', draw: 'ドロー', air: '降りる原資', aHigh: 'Aハイ', kHigh: 'Kハイ', line: '線当て' };
+  /** 地図の列の短い表記（375px に収める）と正式名 */
+  var BCLS_SHORT = { dry_high: 'ドライ', bw_sd: 'BW', mid: 'ミドル', low: 'ロー', paired: 'ペア', mono: 'モノ' };
+  var BCLS_LABEL = { dry_high: 'ドライ・ハイ', bw_sd: 'ブロードウェイSD', mid: 'ミドル', low: 'ロー', paired: 'ペア', mono: 'モノトーン' };
+  /** 地図のマスは、回答がこの件数以上で初めて正答率を出す */
+  var MAP_MIN_N = 3;
 
   function cardsLib() { return PD.cards; }
 
@@ -294,7 +304,7 @@ PD.est = (function () {
   }
 
   /**
-   * 1問を作る。spec = { sitId, type:'A'|'B', cls, askCounts? }
+   * 1問を作る。spec = { sitId, type:'A'|'B', cls, askCounts?, cat?（A で聞く区分を固定）, weights?（区分 → 重み。あれば重みで選ぶ） }
    * A: { type, sit, board, bcls, cat(聞く区分), q, opts, answer, value, shown, bd(整数の内訳) }
    * B: { type, sit, board, bcls, cat:'line', size, alpha, q, opts(区分id5つ)、zero(押せない区分)、answer(区分id), bd, bounds }
    */
@@ -320,9 +330,14 @@ PD.est = (function () {
         };
       }
       var allowed = ASK_KEYS.filter(function (k) { return askAllowed(k, board); });
+      if (spec.cat) allowed = allowed.filter(function (k) { return k === spec.cat; });
       if (!allowed.length) continue;
-      var min = Math.min.apply(null, allowed.map(function (k) { return counts[k] || 0; }));
-      var key = pickOne(allowed.filter(function (k) { return (counts[k] || 0) === min; }), rng);
+      var key;
+      if (spec.weights) key = weightedPick(allowed, spec.weights, rng);
+      else {
+        var min = Math.min.apply(null, allowed.map(function (k) { return counts[k] || 0; }));
+        key = pickOne(allowed.filter(function (k) { return (counts[k] || 0) === min; }), rng);
+      }
       var v = askValue(bd, key);
       var o = makeOptions(v, rng);
       var rd = roundTo100(bd);
@@ -345,32 +360,111 @@ PD.est = (function () {
     return 'ペアもドローも無い Kハイ は？';
   }
 
+  /** keys から重み付きで1つ（重みが無い・0 以下の区分は 0.5 扱い）。乱数は1回だけ使う */
+  function weightedPick(keys, weights, rng) {
+    var ws = keys.map(function (k) { var w = weights[k]; return (typeof w === 'number' && w > 0) ? w : 0.5; });
+    var total = 0;
+    ws.forEach(function (w) { total += w; });
+    var x = rnd(rng)() * total;
+    for (var i = 0; i < keys.length; i++) {
+      x -= ws[i];
+      if (x < 0) return keys[i];
+    }
+    return keys[keys.length - 1];
+  }
+
   /**
-   * buildSession(sel, n, rng) -> item[]。sel は シチュエーション id か 'random'（毎問ランダム）。
+   * 内訳当ての区分ごとの重み＝（不正解＋わからない＋1）÷（回答数＋2）。内訳当て（A）の記録が1件も無ければ null（均等）。
+   */
+  function catWeights(rec) {
+    var agg = {};
+    var any = false;
+    var stats = (rec && rec.stats) || {};
+    Object.keys(stats).forEach(function (k) {
+      var p = k.split('|');
+      if (p[1] !== 'A' || ASK_KEYS.indexOf(p[2]) < 0) return;
+      var s = stats[k];
+      var n = num(s && s.n);
+      if (!n) return;
+      var a = agg[p[2]] || (agg[p[2]] = { n: 0, ok: 0 });
+      a.n += n;
+      a.ok += num(s.ok);
+      any = true;
+    });
+    if (!any) return null;
+    var w = {};
+    ASK_KEYS.forEach(function (c) {
+      var a = agg[c] || { n: 0, ok: 0 };
+      w[c] = (Math.max(0, a.n - a.ok) + 1) / (a.n + 2);
+    });
+    return w;
+  }
+
+  var RELAX_NOTE = {
+    line: '線当ては受ける側のシチュエーションだけ。内訳当てで出しています',
+    cat: 'この区分が出せるボードが少ないため、一部は別の区分で出しています',
+    bcls: 'この種類のボードが引けなかったため、一部は別の種類で出しています'
+  };
+
+  /**
+   * buildSessionInfo(arg, n, rng) -> { items, note }。arg は シチュエーション id か 'random'（毎問ランダム）、
+   * またはオブジェクト { sit, cat, bcls, n, rec?, rng? }。
+   *   cat  : pairPlus|draw|air|aHigh|kHigh|line。その区分だけを聞く（line は受ける側だけ）
+   *   bcls : ボードの種類（dry_high|bw_sd|mid|low|paired|mono）。その種類のボードだけ
+   *   rec  : 記録。sit がおまかせで cat 未指定のとき、外している区分に寄せる（無ければ均等）
+   * 条件どおりに引けない問いは、cat → bcls の順で条件を緩め、note に1行の理由を入れる。
    * defend は A と B を交互（A から）、attack は A だけ。ボードは classifyBoard の種類を順に回す。
    */
-  function buildSession(sel, n, rng) {
-    n = n || SESSION_N;
-    var r = rnd(rng);
+  function buildSessionInfo(arg, n, rng) {
+    var f = (arg && typeof arg === 'object') ? arg : { sit: arg };
+    n = f.n || n || SESSION_N;
+    var r = rnd(rng || f.rng);
+    var sel = f.sit || RANDOM_SEL;
+    var cat = (f.cat && MAP_CATS.indexOf(f.cat) >= 0) ? f.cat : null;
+    var bcls = (f.bcls && BOARD_CLASSES.indexOf(f.bcls) >= 0) ? f.bcls : null;
+    var relaxed = { line: false, cat: false, bcls: false };
+    var pool = sel === RANDOM_SEL ? SITUATIONS : [sitById(sel) || SITUATIONS[0]];
+    if (cat === 'line') {
+      var dp = pool.filter(function (s) { return s.role === 'defend'; });
+      if (dp.length) pool = dp; else { cat = null; relaxed.line = true; }
+    }
+    var weights = (!cat && sel === RANDOM_SEL && f.rec) ? catWeights(f.rec) : null;
     var clsOrder = shuffle(BOARD_CLASSES, r);
     var items = [];
     var askCounts = {};
     var defendN = 0;
     for (var i = 0; i < n; i++) {
-      var sit = sel === RANDOM_SEL ? pickOne(SITUATIONS, r) : (sitById(sel) || SITUATIONS[0]);
+      var sit = sel === RANDOM_SEL ? pickOne(pool, r) : pool[0];
       var type = 'A';
-      if (sit.role === 'defend') { type = (defendN % 2 === 0) ? 'A' : 'B'; defendN++; }
+      if (cat === 'line') type = 'B';
+      else if (!cat && sit.role === 'defend') { type = (defendN % 2 === 0) ? 'A' : 'B'; defendN++; }
+      var cls = bcls || clsOrder[i % clsOrder.length];
+      var size = pickOne(SIZES, r);
       var it = makeItem({
-        sitId: sit.id, type: type, cls: clsOrder[i % clsOrder.length],
-        size: pickOne(SIZES, r), askCounts: askCounts
+        sitId: sit.id, type: type, cls: cls, size: size, askCounts: askCounts,
+        cat: (cat && cat !== 'line') ? cat : null, weights: weights
       }, r);
+      if (!it && cat) {
+        relaxed.cat = true;
+        it = makeItem({ sitId: sit.id, type: 'A', cls: cls, askCounts: askCounts, weights: weights }, r);
+      }
+      if (!it && bcls) {
+        relaxed.bcls = true;
+        it = makeItem({ sitId: sit.id, type: type === 'B' ? 'A' : type, cls: clsOrder[i % clsOrder.length], askCounts: askCounts, weights: weights }, r);
+      }
       if (!it) { it = makeItem({ sitId: sit.id, type: 'A', cls: clsOrder[i % clsOrder.length], askCounts: askCounts }, r); }
       if (!it) continue;
       if (it.type === 'A') askCounts[it.cat] = (askCounts[it.cat] || 0) + 1;
       items.push(it);
     }
-    return items;
+    var notes = [];
+    if (relaxed.line) notes.push(RELAX_NOTE.line);
+    if (relaxed.cat) notes.push(RELAX_NOTE.cat);
+    if (relaxed.bcls) notes.push(RELAX_NOTE.bcls);
+    return { items: items, note: notes[0] ? (notes.length > 1 ? '条件に合うボードが少ないため、一部は条件を緩めて出しています' : notes[0]) : '' };
   }
+
+  function buildSession(arg, n, rng) { return buildSessionInfo(arg, n, rng).items; }
 
   /** 英字で始まる区分名（Aハイ・Kハイ）は、アプリの表記に合わせて前後に半角スペースを入れる */
   function spaced(label) { return /^[A-Z]/.test(label) ? ' ' + label + ' ' : label; }
@@ -403,6 +497,109 @@ PD.est = (function () {
       if (res.unknown) unknown++;
     }
     return { total: items.length, answered: results.filter(Boolean).length, ok: ok, unknown: unknown, byCat: order.map(function (k) { return by[k]; }) };
+  }
+
+  // ---------------------------------------------------------------- 見積もりの地図（記録 → 区分6 × ボードの種類6）
+
+  /** 記録に1件でも回答があるか */
+  function hasRecords(rec) {
+    var st = (rec && rec.stats) || {};
+    return Object.keys(st).some(function (k) { return num(st[k] && st[k].n) > 0; });
+  }
+
+  /** 記録のあるシチュエーション id（登録簿の順） */
+  function recSits(rec) {
+    var seen = {};
+    var st = (rec && rec.stats) || {};
+    Object.keys(st).forEach(function (k) { if (num(st[k] && st[k].n) > 0) seen[k.split('|')[0]] = true; });
+    return SITUATIONS.filter(function (s) { return seen[s.id]; }).map(function (s) { return s.id; });
+  }
+
+  function levelOf(n, pct) {
+    if (n < MAP_MIN_N) return 'empty';
+    return pct < 50 ? 'weak' : (pct < 80 ? 'mid' : 'good');
+  }
+
+  /**
+   * mapData(rec, sit?) -> { rows:[{cat,label,cells:[{bcls,n,ok,unknown,pct,level}]}], worst, total }
+   *   sit は絞り込み（'all' か省略ですべて）。n<3 は pct=null・level='empty'。
+   *   level：weak（50%未満）／mid（50〜79%）／good（80%以上）
+   *   worst：n>=3 のマスのうち正答率が最も低いもの（同率は回答数が多い方、それも同じなら行・列の順）。無ければ null
+   */
+  function mapData(rec, sit) {
+    var st = (rec && rec.stats) || {};
+    var all = !sit || sit === 'all';
+    var rows = MAP_CATS.map(function (c) {
+      return { cat: c, label: MAP_LABEL[c], cells: BOARD_CLASSES.map(function (b) { return { bcls: b, n: 0, ok: 0, unknown: 0, pct: null, level: 'empty' }; }) };
+    });
+    var total = 0;
+    Object.keys(st).forEach(function (k) {
+      var p = k.split('|');
+      if (!all && p[0] !== sit) return;
+      var ri = MAP_CATS.indexOf(p[1] === 'B' ? 'line' : p[2]);
+      var ci = BOARD_CLASSES.indexOf(p[3]);
+      if (ri < 0 || ci < 0) return;
+      var c = rows[ri].cells[ci];
+      c.n += num(st[k].n);
+      c.ok += num(st[k].ok);
+      c.unknown += num(st[k].unknown);
+      total += num(st[k].n);
+    });
+    var worst = null;
+    rows.forEach(function (row) {
+      row.cells.forEach(function (c) {
+        if (c.n >= MAP_MIN_N) {
+          c.pct = Math.round(c.ok * 100 / c.n);
+          c.level = levelOf(c.n, c.pct);
+          var rate = c.ok / c.n;
+          if (!worst || rate < worst.rate - 1e-12 || (Math.abs(rate - worst.rate) < 1e-12 && c.n > worst.n)) {
+            worst = { cat: row.cat, bcls: c.bcls, n: c.n, ok: c.ok, pct: c.pct, rate: rate };
+          }
+        } else {
+          c.level = 'empty';
+        }
+      });
+    });
+    if (worst) delete worst.rate;
+    return { rows: rows, worst: worst, total: total };
+  }
+
+  /** 区分6つの全体の正答率（ホームの要約用）。n<3 は pct=null */
+  function catSummary(rec) {
+    var agg = {};
+    MAP_CATS.forEach(function (c) { agg[c] = { cat: c, label: MAP_LABEL[c], n: 0, ok: 0, pct: null }; });
+    var st = (rec && rec.stats) || {};
+    Object.keys(st).forEach(function (k) {
+      var p = k.split('|');
+      var c = p[1] === 'B' ? 'line' : p[2];
+      if (!agg[c]) return;
+      agg[c].n += num(st[k].n);
+      agg[c].ok += num(st[k].ok);
+    });
+    return MAP_CATS.map(function (c) {
+      var a = agg[c];
+      if (a.n >= MAP_MIN_N) a.pct = Math.round(a.ok * 100 / a.n);
+      return a;
+    });
+  }
+
+  /** 終了画面用：そのセッションでいちばん外した区分（外し数が最大、同数なら正答率が低い方、なお同じなら先に出た方）。無ければ null */
+  function worstCat(items, results) {
+    var sum = summarize(items, results);
+    var best = null;
+    sum.byCat.forEach(function (c) {
+      var miss = c.n - c.ok;
+      if (miss <= 0) return;
+      if (!best || miss > best.miss || (miss === best.miss && c.ok / c.n < best.ok / best.n)) best = { cat: c.cat, label: c.label, miss: miss, n: c.n, ok: c.ok };
+    });
+    return best;
+  }
+
+  /** この絞り込み（シチュエーション）で線当ての行が押せないか（attack だけの絞り込み） */
+  function lineBlocked(sit) {
+    if (!sit || sit === 'all' || sit === RANDOM_SEL) return false;
+    var s = sitById(sit);
+    return !!s && s.role !== 'defend';
   }
 
   // ---------------------------------------------------------------- 記録（localStorage 'pd_est_v1'）
@@ -537,6 +734,19 @@ PD.est = (function () {
     lineCat: lineCat,
     makeItem: makeItem,
     buildSession: buildSession,
+    buildSessionInfo: buildSessionInfo,
+    catWeights: catWeights,
+    MAP_CATS: MAP_CATS,
+    MAP_LABEL: MAP_LABEL,
+    MAP_MIN_N: MAP_MIN_N,
+    BCLS_SHORT: BCLS_SHORT,
+    BCLS_LABEL: BCLS_LABEL,
+    mapData: mapData,
+    catSummary: catSummary,
+    worstCat: worstCat,
+    lineBlocked: lineBlocked,
+    hasRecords: hasRecords,
+    recSits: recSits,
     lineSentence: lineSentence,
     roundTo100: roundTo100,
     summarize: summarize,
