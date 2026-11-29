@@ -309,3 +309,150 @@
   padding: 6px 0;
   border-bottom: 1px solid var(--line);
 }
+
+/* ---------- フォールド判断（解いたボード） ---------- */
+.pd-est-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: var(--gap-1) 0 var(--gap-2);
+}
+
+.pd-est-mode-btn {
+  min-height: 48px;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.pd-est-herolabel {
+  margin: var(--gap-1) 0 4px;
+}
+
+.pd-est-herorow {
+  margin: 0 0 var(--gap-1);
+}
+
+/* 区分の割合（2×2）：数字の4択より少し小さい字 */
+.pd-est-opt-rank {
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 判断（横に2つ、大きめ） */
+.pd-est-opt-duo {
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+}
+
+.pd-est-opt-rank .pd-est-opt-mark,
+.pd-est-opt-duo .pd-est-opt-mark {
+  top: 4px;
+  right: 8px;
+  font-size: 16px;
+}
+
+/* 13×13：フォールド／続ける。色だけに頼らず、フォールドは斜線の地紋を重ねる */
+.pd-est-rankgrid {
+  --hm-fold: color-mix(in srgb, var(--umber) 42%, var(--surface));
+  --hm-keep: color-mix(in srgb, var(--lamp) 30%, var(--surface));
+  --hm-stripe: repeating-linear-gradient(135deg, rgba(0, 0, 0, 0.32) 0 2px, transparent 2px 5px);
+}
+
+.pd-hm-cell[data-kind="fold"] {
+  background: var(--hm-stripe), var(--hm-fold);
+  color: var(--ink);
+}
+
+.pd-hm-cell[data-kind="keep"] {
+  background: var(--hm-keep);
+  color: var(--ink);
+}
+
+.pd-hm-cell[data-kind="keep"][data-part="1"] {
+  background: linear-gradient(135deg, var(--hm-fold) 0 50%, var(--hm-keep) 50% 100%);
+}
+
+.pd-hm-cell[data-kind="none"][data-target="1"] {
+  background: transparent;
+}
+
+.pd-hm-legend li[data-k="fold"]::before { background: var(--hm-stripe), var(--hm-fold); border-color: var(--line-strong); }
+.pd-hm-legend li[data-k="keep"]::before { background: var(--hm-keep); }
+.pd-hm-legend li[data-k="target"]::before { border: 2px solid var(--ink); }
+
+.pd-est-rankgrid .pd-hm-legend li[data-k="part"]::before { background: linear-gradient(135deg, var(--hm-fold) 0 50%, var(--hm-keep) 50% 100%); border-color: var(--line-strong); }
+
+/* 区分ごとの表：割合とフォールドする割合（横棒つき） */
+.pd-est-ctab {
+  width: 100%;
+  margin: var(--gap-1) 0;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.pd-est-ctab caption {
+  text-align: left;
+  padding-bottom: 4px;
+}
+
+.pd-est-ctab th,
+.pd-est-ctab td {
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.pd-est-ctab thead th {
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--mute);
+}
+
+.pd-est-ctab tbody th {
+  font-weight: 500;
+}
+
+.pd-est-ctab tr[data-asked="1"] th,
+.pd-est-ctab tr[data-asked="1"] td {
+  background: color-mix(in srgb, var(--lamp) 12%, transparent);
+}
+
+.pd-est-foldbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pd-est-foldtrack {
+  flex: 1 1 auto;
+  min-width: 36px;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.pd-est-foldtrack i {
+  display: block;
+  height: 100%;
+  background: var(--hm-stripe, repeating-linear-gradient(135deg, rgba(0, 0, 0, 0.32) 0 2px, transparent 2px 5px)), color-mix(in srgb, var(--umber) 70%, var(--surface));
+}
+
+.pd-est-nodata {
+  margin: var(--gap-2) 0;
+  color: var(--ink);
+}
+
+.pd-est-solved-meta,
+.pd-est-solved-note {
+  margin: 4px 0 0;
+}

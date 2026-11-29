@@ -152,7 +152,7 @@ module.exports = {
     var want = {
       bb_vs_4bet: { AA: '混合', QQ: 'ジャム', TT: '混合', AKo: 'ジャム', AQs: 'ジャム', A5s: 'ジャム', AJs: 'コール', AQo: '混合', '76s': 'コール', KQo: 'フォールド' },
       btn_vs_3bet: { AA: '4ベット', JJ: '4ベット', TT: '混合', '99': 'コール', '55': 'フォールド', AKo: '4ベット', AQo: '混合', AJs: 'コール', KQs: 'コール', KJo: 'フォールド' },
-      bb_vs_open: { TT: '3ベット', '99': '混合', '88': 'コール', AJs: '3ベット', AJo: 'コール', A5s: '3ベット', KQo: '混合', JTs: '混合', K2s: 'コール', A6o: 'フォールド' }
+      bb_vs_open: { TT: '3ベット', AQs: '3ベット', KQs: '3ベット', '99': '混合', KQo: '混合', JTs: '混合', '77': 'コール', K9s: 'コール', K2s: 'コール', A6o: 'フォールド' }
     };
     var grpOf = { bb_vs_4bet: 10, btn_vs_3bet: 11, bb_vs_open: 12 };
     hc.forEach(function (c) {
@@ -161,12 +161,27 @@ module.exports = {
       assert.strictEqual(c.q, c.hand + ' はどうする？');
       assert.strictEqual(c.a, want[c.node][c.hand], c.id + ' の正解');
       assert.strictEqual(c.grp, grpOf[c.node]);
+      assert.strictEqual(c.conf, c.node === 'bb_vs_open' ? 'two' : 'one', c.id + ' の conf');
       assert.strictEqual(c.opts.length, 4);
       assert.ok(c.opts.indexOf(c.a) >= 0, c.id + ' の opts に a');
       assert.strictEqual(c.opts[0], 'フォールド');
       assert.strictEqual(c.opts[3], '混合');
       assert.ok(c.sit && c.note, c.id + ' に sit と note');
     });
+    // bb_vs_open は新しい10枚（この順）。外した4枚（88・AJs・AJo・A5s）は無い
+    assert.deepStrictEqual(hc.filter(function (c) { return c.node === 'bb_vs_open'; }).map(function (c) { return c.hand; }),
+      ['TT', 'AQs', 'KQs', '99', 'KQo', 'JTs', '77', 'K9s', 'K2s', 'A6o']);
+    ['88', 'AJs', 'AJo', 'A5s'].forEach(function (h) {
+      assert.ok(!hc.some(function (c) { return c.id === 'pick_hand_bb_vs_open_' + h; }), h + ' は外した');
+    });
+    assert.ok(hc.filter(function (c) { return c.node === 'bb_vs_open'; }).every(function (c) { return c.note.indexOf('ここでは聞きません') >= 0; }), 'bb_vs_open の note');
+    // 外した4枚の古い id の記録が保存データに残っていても落ちない
+    var oldHands = memo.defaultState();
+    ['88', 'AJs', 'AJo', 'A5s'].forEach(function (h) {
+      oldHands.cards['pick_hand_bb_vs_open_' + h] = { box: 2, due: '2000-01-01', reps: 2, lapses: 0, lastAt: null, note: '' };
+    });
+    assert.doesNotThrow(function () { memo.todaySet(oldHands, T0, rng); memo.dueCount(oldHands, T0); }, '古い hands id の記録があっても落ちない');
+    assert.ok(!memo.todaySet(oldHands, T0, rng).some(function (i) { return /bb_vs_open_(88|AJs|AJo|A5s)$/.test(i.card.id); }), '古い id は出題されない');
     var hs = memo.todaySet(memo.defaultState(), T0, rng).filter(function (i) { return i.card.deck === 'hands'; });
     assert.deepStrictEqual(hs.map(function (i) { return i.card.grp; }), [10, 10, 10, 10, 10, 10, 10, 10, 10, 10], '初日は grp10 の10枚');
     var msH = memo.defaultState();

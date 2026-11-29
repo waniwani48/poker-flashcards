@@ -1,4 +1,5 @@
 // premise-drill: PD.ui.est。見積もり練習の画面（開始 → 出題 → 答え合わせ → 終了）。
+// 開始画面の切り替え：「内訳を当てる」（PD.est の種類 A）／「フォールドを判断する」（PD.solved。ソルバーで解いたボードの答え。ctx.est.mode='rank'）。
 // html(ctx) は純粋（document 不使用）。ctx.est = { phase:'setup'|'ask'|'reveal'|'done', sel, items, idx, results, result } は app が所有。
 // 操作は暗記の pick と同じ：タップした瞬間に判定（ctx.estPick(数 | 区分id | null)）。正解は app 側のタイマーで自動で次へ
 // （設定「正解したら自動で次へ」がオフなら待つ）、不正解・わからないは「次へ」（ctx.estNext）を押すまで待つ。タイマーは app の go() が止める。
@@ -20,7 +21,23 @@ PD.ui.est = (function () {
   var SUIT_SYM = { s: '♠', h: '♥', d: '♦', c: '♣' };
   var SUIT_NAME = { s: 'スペード', h: 'ハート', d: 'ダイヤ', c: 'クラブ' };
   var GROUP_LABEL = { defend: '受ける側', attack: '打つ側' };
-  var NOTE_B = '弱い順は目安です。実際の境目は、バックドアやキッカーで前後します。';
+  var HOW_COUNT = 'ボードごとに、自レンジの内訳を1つ当てます（10問）。';
+  var HOW_RANDOM = '毎問、シチュエーションが変わります。ボードごとに、自レンジの内訳を1つ当てます（10問）。';
+  var HOW_SOLVED = 'ソルバーで実際に解いたボードから出します。相手のベットに、このハンドでフォールドするか続けるかを答えます。フォールドする量を当てる問題も混ざります（10問）。';
+  var NO_DATA = '解いたデータを読み込めませんでした。通信できる場所で開き直してください。';
+  var SOURCE_NOTE = '混ざるハンドは出題していません。';
+  var BTN_LABEL = { fold: 'フォールド', keep: '続ける' };
+  var SOLVED_SITS = ['bb_call_btn'];
+
+  function isSolved(item) { return !!item && (item.type === 'D' || item.type === 'N' || item.type === 'P'); }
+  function solvedApi() { return PD.solved || null; }
+  /** 解いたデータが読み込めているシチュエーション（今は1つ） */
+  function solvedSit() {
+    var api = solvedApi();
+    if (!api) return null;
+    for (var i = 0; i < SOLVED_SITS.length; i++) if (api.has(SOLVED_SITS[i])) return SOLVED_SITS[i];
+    return null;
+  }
 
   function esc(s) {
     if (PD.util && typeof PD.util.esc === 'function') return PD.util.esc(s);
@@ -54,12 +71,65 @@ PD.ui.est = (function () {
 
   // ---- 開始 ----------------------------------------------------------------
 
+  function modeSwitchHtml(solved) {
+    function modeBtn(id, label) {
+      var on = (id === 'rank') === solved;
+      return '<button type="button" class="pd-chip pd-est-mode-btn' + (on ? ' on' : '') + '" data-act="mode" data-v="' + id + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(label) + '</button>';
+    }
+    return solvedApi()
+      ? '<div class="pd-est-modes" role="group" aria-label="練習の種類">' + modeBtn('count', '内訳を当てる') + modeBtn('rank', 'フォールドを判断する') + '</div>'
+      : '';
+  }
+
+  function barHtml(canStart) {
+    return '<div class="pd-bar pd-est-bar">' +
+      '<button type="button" class="pd-btn pd-btn-ghost" data-go="home">ホーム</button>' +
+      '<button type="button" class="pd-btn pd-btn-primary" data-act="start"' + (canStart ? '' : ' disabled aria-disabled="true"') + '>始める</button>' +
+    '</div>';
+  }
+
+  /** 開始画面（フォールドを判断する）：解いたデータがあるシチュエーションだけ。読み込めなければ理由を出して始められない */
+  function setupSolvedHtml(m) {
+    var sit = solvedSit();
+    var S = solvedApi();
+    var body;
+    if (sit) {
+      var lab = sitLabelShort(sit);
+      body =
+        '<div class="pd-est-group" data-group="defend"><p class="pd-est-sublabel">' + esc(GROUP_LABEL.defend) + '</p>' +
+          '<div class="pd-est-chips" role="group" aria-label="' + esc(GROUP_LABEL.defend) + '">' +
+            '<span class="pd-chip pd-est-chip on" aria-current="true">' + esc(lab) + '</span></div></div>' +
+        '<p class="pd-small pd-mute pd-est-how">' + esc(HOW_SOLVED) + '</p>' +
+        '<p class="pd-small pd-mute pd-est-solved-meta">解いたボード：<span class="pd-mono">' + S.count(sit) + '</span> 枚</p>' +
+        (S.note(sit) ? '<p class="pd-small pd-mute pd-est-solved-note">' + esc(S.note(sit)) + '</p>' : '');
+    } else {
+      body = '<p class="pd-est-nodata" role="alert">' + esc(NO_DATA) + '</p>';
+    }
+    return (
+      '<div class="pd-est pd-est-setup" data-phase="setup" data-mode="rank">' +
+        '<section class="pd-card pd-est-q">' +
+          '<h2 class="pd-est-title">見積もり</h2>' +
+          modeSwitchHtml(true) +
+          body +
+        '</section>' +
+      '</div>' +
+      barHtml(!!sit)
+    );
+  }
+
+  function sitLabelShort(id) {
+    var api = estApi();
+    var sit = api && api.sitById(id);
+    return sit ? (sit.short || sit.label) : id;
+  }
+
   function setupHtml(m) {
     var api = estApi();
+    if (m && m.mode === 'rank' && solvedApi()) return setupSolvedHtml(m);
     var sits = api ? (typeof api.orderedSits === 'function' ? api.orderedSits() : api.SITUATIONS) : [];
     var sel = (m && m.sel) || (sits[0] && sits[0].id);
     // 登録簿に無い選択（鍵を消した後など）は先頭に寄せる。おまかせはそのまま
-    if (api && sel !== api.RANDOM_SEL && !api.sitById(sel)) sel = sits[0] && sits[0].id;
+    if (api && sel !== api.RANDOM_SEL && !sits.some(function (s) { return s.id === sel; })) sel = sits[0] && sits[0].id;
     function chip(id, label) {
       var on = id === sel;
       return '<button type="button" class="pd-chip pd-est-chip' + (on ? ' on' : '') + '" data-act="sel" data-v="' + esc(id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(label) + '</button>';
@@ -80,30 +150,25 @@ PD.ui.est = (function () {
     });
     blocks.push('<div class="pd-est-group" data-group="random"><div class="pd-est-chips" role="group" aria-label="おまかせ">' +
       chip(rnd, 'おまかせ（毎問ランダム）') + '</div></div>');
-    var cur = api && api.sitById(sel);
-    var how = (cur && cur.role === 'attack')
-      ? 'ボードごとに、自レンジの内訳を1つ当てます（10問）。'
-      : (cur ? 'ボードごとの内訳当てと、必要なフォールド量の線当てが、交互に出ます（10問）。' : '毎問、シチュエーションが変わります。降りる側は、内訳当てと線当てが交互に出ます。攻める側は、内訳当てだけです（10問）。');
+    var how = sel === rnd ? HOW_RANDOM : HOW_COUNT;
     return (
-      '<div class="pd-est pd-est-setup" data-phase="setup">' +
+      '<div class="pd-est pd-est-setup" data-phase="setup" data-mode="count">' +
         '<section class="pd-card pd-est-q">' +
           '<h2 class="pd-est-title">見積もり</h2>' +
+          modeSwitchHtml(false) +
           '<p class="pd-small pd-mute">ランダムなボードで、自分のレンジに何がどれだけ残るかを、4択で当てます。1問5秒で、タップで答えます。</p>' +
           blocks.join('') +
           '<p class="pd-small pd-mute pd-est-how">' + esc(how) + '</p>' +
         '</section>' +
       '</div>' +
-      '<div class="pd-bar pd-est-bar">' +
-        '<button type="button" class="pd-btn pd-btn-ghost" data-go="home">ホーム</button>' +
-        '<button type="button" class="pd-btn pd-btn-primary" data-act="start">始める</button>' +
-      '</div>'
+      barHtml(true)
     );
   }
 
   // ---- 帯 ------------------------------------------------------------------
 
-  /** 5区分の帯（弱い順）。asked＝答えに関わる区分の配列、line＝線の位置（%） */
-  function bandHtml(item, asked, line) {
+  /** 5区分の帯（弱い順）。asked＝答えに関わる区分の配列 */
+  function bandHtml(item, asked) {
     var api = estApi();
     var order = api.BAND_ORDER;
     var bd = item.bd;
@@ -115,9 +180,6 @@ PD.ui.est = (function () {
         (v >= 9 ? '<span class="pd-est-seg-n pd-mono">' + v + '</span>' : '') +
       '</span>';
     }).join('');
-    var lineEl = (typeof line === 'number')
-      ? '<span class="pd-est-line" style="left:' + line + '%"><span class="pd-est-line-tag pd-mono">線 ' + line + '%</span></span>'
-      : '';
     var summary = order.map(function (c) { return api.CAT_LABEL[c] + ' ' + bd[c] + '%'; }).join('、');
     var legend = order.map(function (c) {
       var isAsked = asked.indexOf(c) >= 0;
@@ -126,8 +188,8 @@ PD.ui.est = (function () {
         '<span>' + esc(api.CAT_LABEL[c]) + '</span> <b class="pd-mono">' + bd[c] + '%</b></li>';
     }).join('');
     return (
-      '<div class="pd-est-bandwrap' + (lineEl ? ' has-line' : '') + '">' +
-        '<div class="pd-est-band" role="img" aria-label="' + esc('内訳（弱い順）：' + summary) + '">' + segs + lineEl + '</div>' +
+      '<div class="pd-est-bandwrap">' +
+        '<div class="pd-est-band" role="img" aria-label="' + esc('内訳（弱い順）：' + summary) + '">' + segs + '</div>' +
       '</div>' +
       '<ul class="pd-est-legend">' + legend + '</ul>'
     );
@@ -135,9 +197,87 @@ PD.ui.est = (function () {
 
   // ---- 出題・答え合わせ ------------------------------------------------------
 
+  function resultMark(item, v, res) {
+    if (!res) return { state: '', mark: '' };
+    if (v === item.answer) return { state: 'correct', mark: '<span class="pd-est-opt-mark" aria-hidden="true">○</span>' };
+    if (!res.unknown && v === res.pick) return { state: 'wrong', mark: '<span class="pd-est-opt-mark" aria-hidden="true">×</span>' };
+    return { state: '', mark: '' };
+  }
+
+  /** 判断（D）は横2つ、区分の割合（P）は4つの帯（2×2） */
+  function solvedOptsHtml(item, res, revealed) {
+    var S = solvedApi();
+    var isD = item.type === 'D';
+    var btns = item.opts.map(function (v) {
+      var rm = resultMark(item, v, res);
+      var label = isD ? (BTN_LABEL[v] || v) : ((S && S.BAND_LABEL[v]) || v);
+      return '<button type="button" class="pd-est-opt ' + (isD ? 'pd-est-opt-duo' : 'pd-est-opt-rank') + '" data-act="opt" data-v="' + esc(v) + '"' +
+        (rm.state ? ' data-state="' + rm.state + '"' : '') + (revealed ? ' disabled' : '') + '>' +
+        '<span class="pd-est-opt-main">' + esc(label) + '</span>' + rm.mark + '</button>';
+    }).join('');
+    return '<div class="pd-q-opts pd-est-opts pd-est-opts-rank" role="group" aria-label="' + (isD ? '選択肢（フォールドか続けるか）' : '選択肢（フォールドする割合）') + '">' + btns + '</div>';
+  }
+
+  /** 区分ごとの表（そのボード・そのサイズ）。asked＝自分のハンドの区分／聞かれた区分に印 */
+  function solvedTableHtml(item) {
+    var S = solvedApi();
+    var rows = S.catRows(item.sit, item.board, item.size);
+    if (!rows.length) return '';
+    var body = rows.map(function (r) {
+      return '<tr data-cat="' + esc(r.cat) + '"' + (r.cat === item.cat ? ' data-asked="1"' : '') + '>' +
+        '<th scope="row">' + esc(r.label) + '</th>' +
+        '<td class="pd-mono">' + r.share + '%</td>' +
+        '<td><span class="pd-est-foldbar"><span class="pd-est-foldtrack" aria-hidden="true"><i style="width:' + r.fold + '%"></i></span>' +
+          '<span class="pd-mono">' + r.fold + '%</span></span></td>' +
+      '</tr>';
+    }).join('');
+    return '<table class="pd-est-ctab">' +
+      '<caption class="pd-small pd-mute">' + esc(item.size + '% ベットへの、区分ごとの様子') + '</caption>' +
+      '<thead><tr><th scope="col">区分</th><th scope="col">レンジに占める割合</th><th scope="col">フォールドする割合</th></tr></thead>' +
+      '<tbody>' + body + '</tbody></table>';
+  }
+
+  /** 13×13 のレンジ表（解いたデータから）。pd-hm-* は ui-memo.css と共通 */
+  function solvedGridHtml(item) {
+    var S = solvedApi();
+    var dec = S && S.decode(item.sit, item.board);
+    if (!dec) return '';
+    var heroHand = item.hero ? item.hero.hand : null;
+    var cells = S.cellView(dec, item.size, heroHand);
+    var html = cells.map(function (c) {
+      return '<span class="pd-hm-cell" data-kind="' + c.kind + '"' + (c.part ? ' data-part="1"' : '') + (c.target ? ' data-target="1"' : '') + '>' +
+        ((c.kind === 'none' && !c.target) ? '' : esc(c.hand)) + '</span>';
+    }).join('');
+    return '<div class="pd-hm pd-est-rankgrid">' +
+      '<div class="pd-hm-grid" role="img" aria-label="' + esc('レンジ表（フォールドと続ける。' + (heroHand ? '太枠が自分のハンド ' + heroHand : '')) + '）">' + html + '</div>' +
+      '<ul class="pd-hm-legend pd-small">' +
+        '<li data-k="fold">フォールド</li>' +
+        '<li data-k="keep">続ける</li>' +
+        '<li data-k="part">混ざる</li>' +
+        (heroHand ? '<li data-k="target">自分のハンド（太枠）</li>' : '') +
+      '</ul></div>';
+  }
+
+  function pctText(x) { return String(Math.round(x * 10) / 10); }
+
+  function solvedAnswerLine(item) {
+    var S = solvedApi();
+    if (item.type === 'D') return '解：' + item.hero.hand + ' は、ほぼ毎回' + (item.answer === 'fold' ? 'フォールドします。' : '続けます。');
+    if (item.type === 'N') {
+      var t = S.totals(item.sit, item.board, item.size) || { fold: item.value, call: 0, raise: 0 };
+      return '解：全体の ' + pctText(t.fold) + '% をフォールドします（コール ' + pctText(t.call) + '%、レイズ ' + pctText(t.raise) + '%）。';
+    }
+    return '解：' + S.CAT_LABEL[item.cat] + 'の ' + pctText(item.value) + '% をフォールドします。';
+  }
+
+  function solvedSourceLine(item) {
+    var S = solvedApi();
+    return '出どころ：ソルバーで解いた解（' + S.count(item.sit) + ' 枚のうちの1枚）。' + SOURCE_NOTE;
+  }
+
   function optsHtml(item, res, revealed) {
-    var api = estApi();
-    if (item.type === 'A') {
+    if (isSolved(item) && item.type !== 'N') return solvedOptsHtml(item, res, revealed);
+    if (item.type === 'A' || item.type === 'N') {
       var btns = item.opts.map(function (v) {
         var state = '';
         var mark = '';
@@ -151,20 +291,6 @@ PD.ui.est = (function () {
       }).join('');
       return '<div class="pd-q-opts pd-est-opts pd-est-opts-num" role="group" aria-label="選択肢（%）">' + btns + '</div>';
     }
-    var list = item.opts.map(function (c) {
-      var state = '';
-      var mark = '';
-      var zero = item.zero.indexOf(c) >= 0;
-      if (res) {
-        if (c === item.answer) { state = 'correct'; mark = '<span class="pd-est-opt-mark" aria-hidden="true">○</span>'; }
-        else if (!res.unknown && c === res.pick) { state = 'wrong'; mark = '<span class="pd-est-opt-mark" aria-hidden="true">×</span>'; }
-      }
-      return '<button type="button" class="pd-est-opt pd-est-opt-cat" data-act="opt" data-v="' + esc(c) + '"' +
-        (state ? ' data-state="' + state + '"' : '') + ((revealed || zero) ? ' disabled' : '') + '>' +
-        '<span>' + esc(api.CAT_LABEL[c]) + '</span>' +
-        (zero && revealed ? '<span class="pd-est-opt-zero pd-small">0%</span>' : '') + mark + '</button>';
-    }).join('');
-    return '<div class="pd-q-opts pd-est-opts pd-est-opts-cat" role="group" aria-label="選択肢（区分）">' + list + '</div>';
   }
 
   function revealBlock(item, res) {
@@ -172,16 +298,18 @@ PD.ui.est = (function () {
     var head;
     if (res.unknown) head = '<p class="pd-est-verdict" data-ok="0">わからない</p>';
     else head = '<p class="pd-est-verdict" data-ok="' + (res.ok ? '1' : '0') + '">' + (res.ok ? '○ 正解' : '× 不正解') + '</p>';
-    if (item.type === 'A') {
-      var asked = item.cat === 'air' ? ['aHigh', 'kHigh', 'rest'] : [item.cat];
+    if (isSolved(item)) {
       return head +
-        '<p class="pd-est-expect">実際の値：<span class="pd-mono pd-est-expect-n">' + item.shown + '%</span>' +
-          '<span class="pd-small pd-mute">（' + esc(api.ASK_LABEL[item.cat]) + '）</span></p>' +
-        bandHtml(item, asked, null);
+        '<p class="pd-est-expect">' + esc(solvedAnswerLine(item)) + '</p>' +
+        solvedTableHtml(item) +
+        solvedGridHtml(item) +
+        '<p class="pd-small pd-mute pd-est-note">' + esc(solvedSourceLine(item)) + '</p>';
     }
+    var asked = item.cat === 'air' ? ['aHigh', 'kHigh', 'rest'] : [item.cat];
     return head +
-      '<p class="pd-est-expect">' + esc(api.lineSentence(item)) + '</p>' +
-      bandHtml(item, [item.answer], item.alpha);
+      '<p class="pd-est-expect">実際の値：<span class="pd-mono pd-est-expect-n">' + item.shown + '%</span>' +
+        '<span class="pd-small pd-mute">（' + esc(api.ASK_LABEL[item.cat]) + '）</span></p>' +
+      bandHtml(item, asked);
   }
 
   function marksOf(m) {
@@ -201,16 +329,20 @@ PD.ui.est = (function () {
     var slot = revealed
       ? '<button type="button" class="pd-btn pd-btn-primary pd-q-next" data-act="next">次へ</button>'
       : '<button type="button" class="pd-q-unknown" data-act="unknown">わからない</button>';
+    var solved = isSolved(item);
+    var optsKind = item.type === 'D' ? 'duo' : 'num';
+    var dispBoard = solved && item.display ? item.display.board : item.board;
     return (
-      '<div class="pd-q pd-est pd-est-' + (revealed ? 'reveal' : 'ask') + '" data-phase="' + (revealed ? 'reveal' : 'ask') + '" data-type="' + esc(item.type) + '" data-opts="' + (item.type === 'A' ? 'num' : 'cat') + '">' +
+      '<div class="pd-q pd-est pd-est-' + (revealed ? 'reveal' : 'ask') + '" data-phase="' + (revealed ? 'reveal' : 'ask') + '" data-type="' + esc(item.type) + '" data-opts="' + optsKind + '">' +
         topHtml(m) +
         '<div class="pd-q-mid">' +
           (m.note ? '<p class="pd-q-relax pd-small">' + esc(m.note) + '</p>' : '') +
           '<section class="pd-card pd-est-q">' +
             '<p class="pd-est-sit"><span class="pd-est-sit-chip">' + esc(sitLabel(item.sit)) + '</span></p>' +
-            '<div class="pd-est-boardrow">' + boardHtml(item.board) + '</div>' +
+            '<div class="pd-est-boardrow">' + boardHtml(dispBoard) + '</div>' +
+            (item.type === 'D' ? '<p class="pd-est-herolabel pd-small pd-mute">自分のハンド</p>' +
+              '<div class="pd-est-herorow">' + boardHtml(item.display ? item.display.hero : item.hero.cards) + '</div>' : '') +
             '<h2 class="pd-est-question">' + esc(item.q) + '</h2>' +
-            (item.type === 'B' ? '<p class="pd-small pd-mute pd-est-note">' + esc(NOTE_B) + '</p>' : '') +
             (res ? revealBlock(item, res) : '') +
           '</section>' +
         '</div>' +
@@ -226,14 +358,15 @@ PD.ui.est = (function () {
 
   function doneHtml(m, ctx) {
     var api = estApi();
-    var sum = api.summarize(m.items, m.results);
-    var cats = sum.byCat.map(function (c) {
+    var solved = isSolved(m.items && m.items[0]) && !!solvedApi();
+    var sum = solved ? solvedApi().summarize(m.items, m.results) : api.summarize(m.items, m.results);
+    var cats = (solved ? sum.byType : sum.byCat).map(function (c) {
       return '<li class="pd-est-cat"><span>' + esc(c.label) + '</span><span class="pd-mono">' + c.ok + '/' + c.n + '</span></li>';
     }).join('');
     var streak = ctx && ctx.state && ctx.state.counters && ctx.state.counters.streak;
     var streakLine = (streak && Number(streak.n) > 0)
       ? '<p class="pd-small pd-mute">連続 <span class="pd-mono">' + Number(streak.n) + '</span> 日目</p>' : '';
-    var worst = api.worstCat(m.items, m.results);
+    var worst = solved ? null : api.worstCat(m.items, m.results);
     var f = m.filter || null;
     var filterLine = (f && (f.cat || f.bcls))
       ? '<p class="pd-small pd-mute">絞り込み：' + esc([f.cat ? api.MAP_LABEL[f.cat] : '', f.bcls ? api.BCLS_LABEL[f.bcls] : ''].filter(Boolean).join(' × ')) + '</p>' : '';
@@ -252,7 +385,7 @@ PD.ui.est = (function () {
         '<div class="pd-q-dock pd-q-dock-done">' +
           (worst ? '<button type="button" class="pd-btn pd-btn-primary pd-q-act" data-act="again-weak" data-cat="' + esc(worst.cat) + '">外した区分をもう10問</button>' : '') +
           '<button type="button" class="pd-btn ' + (worst ? 'pd-btn-ghost' : 'pd-btn-primary') + ' pd-q-act" data-act="again">もう10問</button>' +
-          '<button type="button" class="pd-btn pd-btn-ghost pd-q-act" data-go="home">練習へ</button>' +
+          '<button type="button" class="pd-btn pd-btn-ghost pd-q-act" data-go="home">' + (solved ? 'ホーム' : '練習へ') + '</button>' +
         '</div>' +
       '</div>'
     );
@@ -275,15 +408,16 @@ PD.ui.est = (function () {
   function onAct(ctx, act, btn) {
     var m = ctx && ctx.est;
     if (act === 'sel') call(ctx.estSelect, [btn.getAttribute('data-v')]);
+    else if (act === 'mode') call(ctx.estMode, [btn.getAttribute('data-v')]);
     else if (act === 'start') call(ctx.estStart, [m && m.sel]);
-    else if (act === 'again') call(ctx.estStart, [m && m.sel, m && m.filter]);
+    else if (act === 'again') call(ctx.estStart, [m && m.sel, m && m.filter, m && m.mode]);
     else if (act === 'again-weak') call(ctx.estStart, [m && m.sel, { cat: btn.getAttribute('data-cat') }]);
     else if (act === 'unknown') call(ctx.estPick, [null]);
     else if (act === 'next') call(ctx.estNext, []);
     else if (act === 'opt') {
       var item = m && m.items && m.items[m.idx];
       var v = btn.getAttribute('data-v');
-      call(ctx.estPick, [item && item.type === 'A' ? Number(v) : v]);
+      call(ctx.estPick, [item && (item.type === 'A' || item.type === 'N') ? Number(v) : v]);
     }
   }
 

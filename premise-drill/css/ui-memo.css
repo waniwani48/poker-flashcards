@@ -176,6 +176,13 @@
   line-height: 1.7;
 }
 
+/* 出どころ（pick の答え合わせの最後に1行） */
+.pd-src {
+  margin: var(--gap-1) 0 0;
+  color: var(--mute);
+  line-height: 1.6;
+}
+
 /* ---------- pick：1問1数字をタップで答える ---------- */
 .pd-memo-sit {
   display: flex;

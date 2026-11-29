@@ -99,7 +99,7 @@ module.exports = {
       assert.ok(/\.pd-guide-body\s*\{[^}]*font-size:\s*16px[^}]*line-height:\s*1\.8/.test(gcss), '本文 16px・行間 1.8');
 
       // ---- 練習タブ：主ボタン4状態 ----
-      var base = { memo: { due: 0, newAvail: 0, boardLeft: 0, finished: false }, est: { n: 0, max: 10 }, drill: { committedToday: 0 } };
+      var base = { memo: { due: 0, newAvail: 0, boardLeft: 0, finished: false }, est: { n: 0, max: 10 }, solved: { n: 0, max: 10, available: true }, drill: { committedToday: 0 } };
       function plan(over) {
         var p = JSON.parse(JSON.stringify(base));
         Object.keys(over || {}).forEach(function (k) { Object.assign(p[k], over[k]); });
@@ -113,15 +113,28 @@ module.exports = {
       assert.deepStrictEqual([p2.label, p2.note, p2.act], ['見積もり 10問', '約1分', 'est-quick']);
       var p2b = home.primaryInfo(plan({ memo: { due: 5, finished: true } }));
       assert.strictEqual(p2b.label, '見積もり 10問', '暗記が終了済みなら次へ');
-      var p3 = home.primaryInfo(plan({ est: { n: 10 } }));
+      var p3a = home.primaryInfo(plan({ est: { n: 10 } }));
+      assert.deepStrictEqual([p3a.label, p3a.note, p3a.act], ['フォールド判断 10問', '約2分', 'fold-quick'], '見積もりの次はフォールド判断');
+      var p3n = home.primaryInfo(plan({ est: { n: 10 }, solved: { available: false } }));
+      assert.deepStrictEqual([p3n.label, p3n.act], ['じっくり1問', 'today'], '解いたデータが無い端末では、フォールド判断の段を飛ばす');
+      var p3 = home.primaryInfo(plan({ est: { n: 10 }, solved: { n: 10 } }));
       assert.deepStrictEqual([p3.label, p3.note, p3.act], ['じっくり1問', '前提票・約5分', 'today']);
-      var p4 = home.primaryInfo(plan({ est: { n: 12 }, drill: { committedToday: 1 } }));
+      var p4 = home.primaryInfo(plan({ est: { n: 12 }, solved: { n: 10 }, drill: { committedToday: 1 } }));
       assert.deepStrictEqual([p4.label, p4.note, p4.act], ['もう10問（見積もり）', '今日の分は終わりました', 'est-quick']);
 
       // 実際の画面：1つの主ボタンと3行メニュー、外したものが無い
       var h = home.html(ctx);
       assert.strictEqual((h.match(/class="[^"]*pd-home-start"/g) || []).length, 1, '主ボタンは1つ');
-      assert.strictEqual((h.match(/class="pd-home-menu-row"/g) || []).length, 3, 'メニューは3行');
+      assert.strictEqual((h.match(/class="pd-home-menu-row"/g) || []).length, 3, '解いたデータが無い端末のメニューは3行（暗記・見積もり・じっくり）');
+      assert.ok(h.indexOf('フォールド判断') < 0 && h.indexOf('data-act="fold"') < 0, 'データが無ければフォールド判断の行は出ない');
+      // 解いたデータがある端末：4行・順番は 暗記 → 見積もり → フォールド判断 → じっくり
+      PD.solved = require(path.join(ROOT, 'js', 'solved.js'));
+      PD.solved.setData('bb_call_btn', JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'solved', 'bb_call_btn.json'), 'utf8')));
+      var h4 = home.html(ctx);
+      delete PD.solved;
+      assert.strictEqual((h4.match(/class="pd-home-menu-row"/g) || []).length, 4, 'メニューは4行（暗記・見積もり・フォールド判断・じっくり）');
+      assert.ok(h4.indexOf('data-act="fold"') >= 0, 'フォールド判断の行');
+      assert.ok(h4.indexOf('>見積もり<') < h4.indexOf('>フォールド判断<') && h4.indexOf('>フォールド判断<') < h4.indexOf('>じっくり<'), '行の順番');
       assert.ok(h.indexOf('暗記を始める') >= 0, '初回は暗記から');
       assert.ok(h.indexOf('タップで答える・1問3秒') >= 0 && h.indexOf('ランダムなボードで内訳を当てる・1問5秒') >= 0 && h.indexOf('前提票を1問、欄を順に埋める・約5分') >= 0);
       ['Phase B', 'ロック', '速度モード', '実戦', '今日の順番', 'own.html', 'はじめに', '今日のボード'].forEach(function (w) {
@@ -153,15 +166,15 @@ module.exports = {
       var arts = guide.ARTICLES;
       var cols = arts.filter(function (a) { return a.group === 'column'; });
       var how = arts.filter(function (a) { return a.group === 'howto'; });
-      assert.strictEqual(how.length, 7);
+      assert.strictEqual(how.length, 8);
       assert.strictEqual(cols.length, 12);
       assert.deepStrictEqual(cols.slice(0, 5).map(function (a) { return a.isNew; }), [true, true, true, true, true], '新しい5本が上');
       assert.ok(cols.slice(5).every(function (a) { return !a.isNew; }));
       cols.forEach(function (a) { assert.ok(a.title.indexOf('コラム') !== 0, '接頭辞なし：' + a.title); assert.ok(a.summary.length > 0); });
       var gl = guide.html({ guideOpen: null });
-      assert.strictEqual((gl.match(/data-act="guide-open"/g) || []).length, 19, '一覧は19項目');
+      assert.strictEqual((gl.match(/data-act="guide-open"/g) || []).length, 20, '一覧は20項目');
       assert.strictEqual((gl.match(/class="pd-guide-new"/g) || []).length, 5, '新着の印は5つ');
-      assert.strictEqual((gl.match(/class="pd-guide-dot"/g) || []).length, 19, '全部未読');
+      assert.strictEqual((gl.match(/class="pd-guide-dot"/g) || []).length, 20, '全部未読');
       assert.ok(gl.indexOf('>使い方<') >= 0 && gl.indexOf('>コラム<') >= 0 && gl.indexOf('使い方') < gl.indexOf('コラム'));
       assert.ok(gl.indexOf('考える順番は3段') < gl.indexOf('アンカーの話'), '新しい5本が既存より上');
       assert.ok(gl.indexOf('コラム：') < 0, '「コラム：」の接頭辞が無い');
@@ -182,7 +195,7 @@ module.exports = {
       var rd = JSON.parse(localStorage.getItem('pd_read_v1'));
       assert.ok(rd.read['c-fund'] && Object.keys(rd.read).length === 1, '開いた記事が既読');
       var gl2 = guide.html({ guideOpen: null });
-      assert.strictEqual((gl2.match(/class="pd-guide-dot"/g) || []).length, 18, '既読の点は消える');
+      assert.strictEqual((gl2.match(/class="pd-guide-dot"/g) || []).length, 19, '既読の点は消える');
       app.go('guide');
       assert.strictEqual(ctx.guideOpen, null, 'go("guide") は一覧に戻る');
       app.guideOpen('nope');

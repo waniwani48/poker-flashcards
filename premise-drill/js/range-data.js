@@ -88,21 +88,21 @@ PD.rangeData = {
   // reach＝その場面にたどり着く重み。null は全ハンド 1。grid は文字→重み、cells は状態→重み。
   // raiseLabel＝この場面でのレイズの呼び名。
   nodes: [
-    { id: 'bb_vs_open', label: 'BTN のオープンに BB で直面', states: 'bb_vs_btn_25', reach: null, raiseLabel: '3ベット' },
-    { id: 'btn_vs_3bet', label: 'BB の 3ベットに BTN で直面', states: 'btn_vs_bb3bet_13', reach: { kind: 'grid', key: 'btn_open_25', weights: { R: 1, M: 0.5 } }, raiseLabel: '4ベット' },
-    { id: 'bb_vs_4bet', label: 'BTN の 4ベットに BB で直面', states: 'bb_vs_btn4bet_27', reach: { kind: 'cells', key: 'bb_vs_btn_25', weights: { '3bet': 1, mix: 0.5 } }, raiseLabel: 'ジャム' }
+    { id: 'bb_vs_open', label: 'BTN のオープンに BB で直面', states: 'bb_vs_btn_25', reach: null, raiseLabel: '3ベット', check: { raise: 13.9, call: 25.8, fold: 60.3, tol: 3.5 } },
+    { id: 'btn_vs_3bet', label: 'BB の 3ベットに BTN で直面', states: 'btn_vs_bb3bet_13', reach: { kind: 'grid', key: 'btn_open_25', weights: { R: 1, M: 0.5 } }, raiseLabel: '4ベット', check: { raise: 14.6, call: 17.1, fold: 68.3, tol: 4.5 } /* 丸めで続ける側が約3.7pt 欠ける（50%未満の続行がフォールド扱い）。許容だけ広げ、データは触らない */ },
+    { id: 'bb_vs_4bet', label: 'BTN の 4ベットに BB で直面', states: 'bb_vs_btn4bet_27', reach: { kind: 'cells', key: 'bb_vs_btn_25', weights: { '3bet': 1, mix: 0.5 } }, raiseLabel: 'ジャム', check: { raise: 31.4, call: 20.1, fold: 48.5, tol: 3.5 } }
   ],
 
   // source.kind='cells'：PD.rangeData[key].cells を状態→重みで読む（key が bb_vs_btn_25 のときは設定画面の上書きを優先）。
   // source.kind='grid'：PD.rangeData[key].grid（169文字）を文字→重みで読む。id は記録のキーなので変えない。
   situations: [
-    { id: 'bb_call_btn', label: 'BB が BTN のオープンにコール', short: 'BB コール vs BTN', role: 'defend', group: 'defend', source: { kind: 'cells', key: 'bb_vs_btn_25', weights: { call: 1, mix: 0.5 } } },
-    { id: 'bb_3bet_btn', label: 'BB が BTN に 3ベット', short: 'BB 3ベット vs BTN', role: 'attack', group: 'attack', source: { kind: 'cells', key: 'bb_vs_btn_25', weights: { '3bet': 1, mix: 0.5 } } },
-    { id: 'utg_open', label: 'UTG がオープン（BB がコール）', short: 'UTG オープン', role: 'attack', group: 'attack', source: { kind: 'grid', key: 'utg_open_20', weights: { R: 1, M: 0.5 } } },
-    { id: 'hj_open', label: 'HJ がオープン（BB がコール）', short: 'HJ オープン', role: 'attack', group: 'attack', source: { kind: 'grid', key: 'hj_open_20', weights: { R: 1, M: 0.5 } } },
-    { id: 'co_open', label: 'CO がオープン（BB がコール）', short: 'CO オープン', role: 'attack', group: 'attack', source: { kind: 'grid', key: 'co_open_23', weights: { R: 1, M: 0.5 } } },
-    { id: 'btn_open', label: 'BTN がオープン（BB がコール）', short: 'BTN オープン', role: 'attack', group: 'attack', source: { kind: 'grid', key: 'btn_open_25', weights: { R: 1, M: 0.5 } } },
-    { id: 'sb_open', label: 'SB がオープン（BB がコール）', short: 'SB オープン', role: 'attack', group: 'attack', source: { kind: 'grid', key: 'sb_open_30', weights: { R: 1, M: 0.5 } } }
+    { id: 'bb_call_btn', label: 'BB が BTN のオープンにコール', short: 'BB コール vs BTN', role: 'defend', group: 'defend', source: { kind: 'cells', key: 'bb_vs_btn_25', weights: { call: 1, mix: 0.5 } }, check: { pct: 25.8, tol: 4.0 } },
+    { id: 'bb_3bet_btn', label: 'BB が BTN に 3ベット', short: 'BB 3ベット vs BTN', role: 'attack', group: 'attack', source: { kind: 'cells', key: 'bb_vs_btn_25', weights: { '3bet': 1, mix: 0.5 } }, check: { pct: 13.9, tol: 4.0 } },
+    { id: 'utg_open', label: 'UTG がオープン（BB がコール）', short: 'UTG オープン', role: 'attack', group: 'attack', source: { kind: 'grid', key: 'utg_open_20', weights: { R: 1, M: 0.5 } }, check: { pct: 17.6, tol: 4.0 } },
+    { id: 'hj_open', label: 'HJ がオープン（BB がコール）', short: 'HJ オープン', role: 'attack', group: 'attack', source: { kind: 'grid', key: 'hj_open_20', weights: { R: 1, M: 0.5 } }, check: { pct: 21.6, tol: 4.0 } },
+    { id: 'co_open', label: 'CO がオープン（BB がコール）', short: 'CO オープン', role: 'attack', group: 'attack', source: { kind: 'grid', key: 'co_open_23', weights: { R: 1, M: 0.5 } }, check: { pct: 28.9, tol: 4.0 } },
+    { id: 'btn_open', label: 'BTN がオープン（BB がコール）', short: 'BTN オープン', role: 'attack', group: 'attack', source: { kind: 'grid', key: 'btn_open_25', weights: { R: 1, M: 0.5 } }, check: { pct: 42.0, tol: 4.0 } },
+    { id: 'sb_open', label: 'SB がオープン（BB がコール）', short: 'SB オープン', role: 'attack', group: 'attack', source: { kind: 'grid', key: 'sb_open_30', weights: { R: 1, M: 0.5 } }, check: { pct: 48.6, tol: 4.0 } }
   ]
 };
 

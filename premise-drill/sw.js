@@ -1,14 +1,15 @@
 /* 前提票ドリル service worker
  * 方針：アプリ本体（HTML/CSS/JS/アイコン）はキャッシュ優先＋裏で更新（stale-while-revalidate）。
+ * 解いたボードのデータ（data/solved/）はネットワーク優先・失敗したらキャッシュ（増えていくので古いものを掴み続けない）。プリキャッシュには入れない。
  * 外部（Google Fonts・GTO Wizard・Anthropic API）は触らない＝ネットワーク直通。
  * CACHE 名を上げると旧キャッシュは activate で消える。index.html の ?v= と合わせて更新する。
  */
-var V = '31';
+var V = '32';
 var CACHE = 'pd-v' + V;
 var CORE = [
   './', './index.html', './manifest.webmanifest',
   './css/tokens.css', './css/app.css', './css/ui-home.css', './css/ui-drill.css', './css/ui-truth.css', './css/ui-map.css', './css/ui-settings.css', './css/ui-guide.css', './css/ui-memo.css', './css/ui-est.css', './css/ui-notes.css',
-  './js/util.js', './js/cards.js', './js/range-data.js', './js/range.js', './js/generator.js', './js/sheet.js', './js/wizard.js', './js/gaps.js', './js/localjudge.js', './js/store.js', './js/judge.js', './js/handmap.js', './js/memo.js', './js/est.js',
+  './js/util.js', './js/cards.js', './js/range-data.js', './js/range.js', './js/generator.js', './js/sheet.js', './js/wizard.js', './js/gaps.js', './js/localjudge.js', './js/store.js', './js/judge.js', './js/handmap.js', './js/memo.js', './js/est.js', './js/solved.js',
   './js/notes.enc.js', './js/notes.js', './js/ranges.enc.js', './js/ranges-x.js', './js/ui/memo.js', './js/ui/est.js', './js/ui/guide.js', './js/ui/home.js', './js/ui/drill.js', './js/ui/truth.js', './js/ui/map.js', './js/ui/settings.js', './js/app.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-192.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'
 ];
@@ -40,6 +41,19 @@ self.addEventListener('fetch', function (ev) {
   // 自オリジン・自スコープ以外（Fonts / Wizard / API）は介入しない
   if (url.origin !== self.location.origin) return;
   if (url.pathname.indexOf(self.registration.scope.replace(self.location.origin, '')) !== 0) return;
+
+  // 解いたボードのデータ：ネットワーク優先、失敗（オフライン）したらキャッシュ
+  if (url.pathname.indexOf('/data/solved/') >= 0) {
+    ev.respondWith(
+      fetch(req).then(function (res) {
+        if (res && res.ok) { var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(req, copy); }); }
+        return res;
+      }).catch(function () {
+        return caches.open(CACHE).then(function (c) { return c.match(req).then(function (hit) { return hit || Response.error(); }); });
+      })
+    );
+    return;
+  }
 
   // ナビゲーション（index.html）はネットワーク優先：オンラインなら常に最新、オフラインだけキャッシュ
   if (req.mode === 'navigate') {

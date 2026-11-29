@@ -803,7 +803,9 @@ PD.range = (function (cardsDep) {
     stats: stats,
     boundaries: boundaries,
     pfAnswer: pfAnswer,
-    checkPf: checkPf
+    checkPf: checkPf,
+    analyzeBoard: analyzeBoard,
+    evalCombo: evalCombo
   };
 })(PD.cards);
 

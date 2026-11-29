@@ -116,17 +116,18 @@ PD.app = (function () {
     memoNext: function () { return PD.app.memoNext(); },
     memoPick: function (v) { return PD.app.memoPick(v); },
     memoFinish: function () { return PD.app.memoFinish(); },
-    est: null,           // 見積もり練習の { phase:'setup'|'ask'|'reveal'|'done', sel, items, idx, results, shownAt, result }
-    estOpen: function () { return PD.app.estOpen(); },
+    est: null,           // 見積もり練習の { phase:'setup'|'ask'|'reveal'|'done', mode:'count'|'rank', sel, items, idx, results, shownAt, result }（mode＝内訳当て／フォールド判断。判断は 'rank' の名前のまま記録に残る）
+    estOpen: function (mode) { return PD.app.estOpen(mode); },
     estSelect: function (sel) { return PD.app.estSelect(sel); },
-    estStart: function (sel, filter) { return PD.app.estStart(sel, filter); },
+    estMode: function (mode) { return PD.app.estMode(mode); },
+    estStart: function (sel, filter, mode) { return PD.app.estStart(sel, filter, mode); },
     estMapSit: 'all',    // 弱点タブの「見積もりの地図」のシチュエーション絞り込み（'all' か id）
     estPick: function (v) { return PD.app.estPick(v); },
     estNext: function () { return PD.app.estNext(); },
     guideFirst: false,
     guideOpen: null,     // 読むタブで開いている記事の id（null＝一覧）。go('guide') で一覧に戻る
     guideOpenItem: function (id) { return PD.app.guideOpen(id); },
-    estQuick: function () { return PD.app.estQuick(); },
+    estQuick: function (mode) { return PD.app.estQuick(mode); },
     guideSeen: function () { return PD.app.guideSeen(); }
   };
 
@@ -369,6 +370,7 @@ PD.app = (function () {
     bindNav();
     restoreNotes();
     restoreRanges();
+    loadSolved();
     var seen = !!(ctx.state && ctx.state.settings && ctx.state.settings.guideSeenAt);
     var hasLog = Array.isArray(ctx.log) && ctx.log.length > 0;
     if (!seen && !hasLog && PD.ui.guide && typeof PD.ui.guide.render === 'function') {
@@ -747,48 +749,111 @@ PD.app = (function () {
 
   function estApi() { return PD.est || null; }
 
-  /** 開始画面へ（前回の選択を復元） */
-  function estOpen() {
-    var api = estApi();
-    if (!api) { toast('見積もりの機能が読み込まれていません。ページを開き直してください。'); return; }
-    ctx.est = { phase: 'setup', sel: api.loadRec().sel, items: [], idx: 0, results: [], shownAt: 0, result: null };
-    go('est');
+  var SOLVED_SIT = 'bb_call_btn';
+
+  function solvedApi() { return PD.solved || null; }
+
+  /** 解いたデータが読み込めているか（フォールド判断を出せるか） */
+  function solvedReady() {
+    var S = solvedApi();
+    return !!S && S.has(SOLVED_SIT) && S.count(SOLVED_SIT) > 0;
   }
 
-  /** ホームの主ボタン用：前回選んだシチュエーション（記録がまだ無ければおまかせ）で開始画面を飛ばして始める */
-  function estQuick() {
+  /** 解いたデータを読み込む。終わったら home／est（開始画面だけ）／map を描き直す。出題中は描き直さない。失敗は何も出さない */
+  function loadSolved() {
+    var S = solvedApi();
+    if (!S || typeof S.load !== 'function') return null;
+    var p;
+    try { p = S.load(SOLVED_SIT); } catch (e) { return null; }
+    if (!p || typeof p.then !== 'function') return null;
+    return p.then(function (ok) {
+      if (!ok) return ok;
+      var v = ctx.view;
+      if (v === 'home' || v === 'map' || (v === 'est' && ctx.est && ctx.est.phase === 'setup')) go(v);
+      return ok;
+    }).catch(function () { return false; });
+  }
+
+  /** 開始画面へ。mode（'count'｜'rank'＝フォールドを判断する）を渡すとそれに切り替えて覚える。省略は前回の方（解いたデータが無ければ内訳当て） */
+  function estOpen(mode) {
     var api = estApi();
     if (!api) { toast('見積もりの機能が読み込まれていません。ページを開き直してください。'); return; }
     var rec = api.loadRec();
-    var any = Object.keys(rec.stats || {}).length > 0;
-    estStart(any ? rec.sel : api.RANDOM_SEL);
+    var use = (mode === 'rank' || mode === 'count') ? mode : (rec.mode === 'rank' && solvedReady() ? 'rank' : 'count');
+    if (use === 'rank' && !solvedApi()) use = 'count';
+    if (mode && rec.mode !== use) { rec.mode = use; api.saveRec(rec); }
+    ctx.est = { phase: 'setup', mode: use, sel: use === 'rank' ? SOLVED_SIT : rec.sel, items: [], idx: 0, results: [], shownAt: 0, result: null };
+    go('est');
   }
 
-  /** シチュエーションの選択を覚えて開始画面を描き直す */
+  /** 開始画面の「内訳を当てる／フォールドを判断する」の切り替え。選んだ方を覚える */
+  function estMode(mode) {
+    var api = estApi();
+    var m = ctx.est;
+    if (!api || !m || (mode !== 'count' && mode !== 'rank')) return;
+    if (mode === 'rank' && !solvedApi()) return;
+    var rec = api.loadRec();
+    rec.mode = mode;
+    api.saveRec(rec);
+    m.mode = mode;
+    m.sel = mode === 'rank' ? SOLVED_SIT : rec.sel;
+    go('est');
+  }
+
+  /** ホームの主ボタン用：前回選んだシチュエーション（記録がまだ無ければおまかせ）で開始画面を飛ばして始める。mode 省略は内訳当て。'rank'＝フォールド判断 */
+  function estQuick(mode) {
+    var api = estApi();
+    if (!api) { toast('見積もりの機能が読み込まれていません。ページを開き直してください。'); return; }
+    var rec = api.loadRec();
+    var st = rec.stats || {};
+    if (mode === 'rank') {
+      estStart(SOLVED_SIT, null, 'rank');
+      return;
+    }
+    var any = Object.keys(st).some(function (k) { return k.split('|')[1] === 'A'; });
+    estStart(any ? rec.sel : api.RANDOM_SEL, null, 'count');
+  }
+
+  /** シチュエーションの選択を覚えて開始画面を描き直す（フォールド判断は解いたデータの1つだけなので選べない） */
   function estSelect(sel) {
     var api = estApi();
     var m = ctx.est;
     if (!api || !m) return;
     if (sel !== api.RANDOM_SEL && !api.sitById(sel)) return;
-    m.sel = sel;
     var rec = api.loadRec();
+    if (m.mode === 'rank') return;
     rec.sel = sel;
+    m.sel = sel;
     api.saveRec(rec);
     go('est');
   }
 
   /**
    * 10問を作って始める（sel 省略時は選択中のもの）。ここでタイマーも必ず止まる（go 経由）。
-   * filter = { cat, bcls }（見積もりの地図・終了画面から。区分／ボードの種類で絞る）。条件を緩めたときは ctx.est.note に1行の理由が入る
+   * filter = { cat, bcls }（見積もりの地図・終了画面から。区分／ボードの種類で絞る。絞り込みは内訳当てだけ）。条件を緩めたときは ctx.est.note に1行の理由が入る
+   * mode = 'count'｜'rank'＝フォールド判断（省略時は画面の mode、絞り込みがあれば内訳当て）
    */
-  function estStart(sel, filter) {
+  function estStart(sel, filter, mode) {
     var api = estApi();
     if (!api) { toast('見積もりの機能が読み込まれていません。ページを開き直してください。'); return; }
     var prev = ctx.est;
-    var use = sel || (prev && prev.sel) || api.loadRec().sel;
     var f = (filter && (filter.cat || filter.bcls)) ? { cat: filter.cat || null, bcls: filter.bcls || null } : null;
+    var use0 = mode || (f ? 'count' : (prev && prev.mode)) || 'count';
+    if (use0 === 'rank' && !solvedApi()) use0 = 'count';
     var rec = api.loadRec();
     var info;
+    if (use0 === 'rank') {
+      if (!solvedReady()) { toast('解いたデータを読み込めませんでした。通信できる場所で開き直してください。'); return; }
+      var ritems = [];
+      try { ritems = solvedApi().buildSession({ sit: SOLVED_SIT, n: solvedApi().SESSION_N }); } catch (e) { ritems = []; }
+      if (!ritems.length) { toast('出題を作れませんでした。もう一度試してください。'); return; }
+      rec.mode = 'rank';
+      api.saveRec(rec);
+      ctx.est = { phase: 'ask', mode: 'rank', sel: SOLVED_SIT, filter: null, note: '', items: ritems, idx: 0, results: [], shownAt: Date.now(), result: null };
+      go('est');
+      return;
+    }
+    var use = sel || (prev && prev.mode !== 'rank' && prev.sel) || rec.sel;
     try {
       var arg = { sit: use, n: api.SESSION_N, rec: rec };
       if (f && f.cat) arg.cat = f.cat;
@@ -797,12 +862,17 @@ PD.app = (function () {
     } catch (e) { info = { items: [], note: '' }; }
     var items = info.items;
     if (!items.length) { toast('出題を作れませんでした。もう一度試してください。'); return; }
-    if (!f && rec.sel !== use) { rec.sel = use; api.saveRec(rec); }
-    ctx.est = { phase: 'ask', sel: use, filter: f, note: info.note || '', items: items, idx: 0, results: [], shownAt: Date.now(), result: null };
+    var dirty = false;
+    if (!f && rec.sel !== use) { rec.sel = use; dirty = true; }
+    if (rec.mode === 'rank') { rec.mode = 'count'; dirty = true; }
+    if (dirty) api.saveRec(rec);
+    ctx.est = { phase: 'ask', mode: 'count', sel: use, filter: f, note: info.note || '', items: items, idx: 0, results: [], shownAt: Date.now(), result: null };
     go('est');
   }
 
-  /** 選択肢（A は数、B は区分 id。null＝わからない）を受けて即判定。再出題はしない */
+  function isSolvedItem(item) { return !!item && (item.type === 'D' || item.type === 'N' || item.type === 'P'); }
+
+  /** 選択肢（A・N は数、D・P は文字。null＝わからない）を受けて即判定。再出題はしない */
   function estPick(value) {
     var api = estApi();
     var m = ctx.est;
@@ -820,7 +890,8 @@ PD.app = (function () {
     m.phase = 'reveal';
     go('est');
     if (!unknown) buzz(ok);
-    if (ok && pref('estAutoNext') && typeof setTimeout === 'function') {
+    // フォールド判断（D／N／P）は、表を見る時間を取るため自動では送らない
+    if (ok && !isSolvedItem(item) && pref('estAutoNext') && typeof setTimeout === 'function') {
       var idx = m.idx;
       memoTimer = setTimeout(function () {
         memoTimer = null;
@@ -974,11 +1045,15 @@ PD.app = (function () {
     var lt = ctx.state && ctx.state.counters && ctx.state.counters.liveToday;
     var liveN = (lt && lt.date === today && typeof lt.n === 'number') ? lt.n : 0;
     var estN = 0;
+    var solvedN = 0;
     var eapi = estApi();
     if (has(eapi, 'loadRec') && has(eapi, 'dailyN')) {
       try { estN = eapi.dailyN(eapi.loadRec(), today); } catch (e) { estN = 0; }
     }
-    return { memo: memoInfo, est: { n: estN, max: has(eapi, 'loadRec') ? eapi.SESSION_N : 10 }, drill: { committedToday: committedToday }, live: { n: liveN, max: 3 } };
+    if (has(eapi, 'loadRec') && has(eapi, 'rankDailyN')) {
+      try { solvedN = eapi.rankDailyN(eapi.loadRec(), today); } catch (e) { solvedN = 0; }
+    }
+    return { memo: memoInfo, est: { n: estN, max: has(eapi, 'loadRec') ? eapi.SESSION_N : 10 }, solved: { n: solvedN, max: has(eapi, 'loadRec') ? eapi.SESSION_N : 10, available: solvedReady() }, drill: { committedToday: committedToday }, live: { n: liveN, max: 3 } };
   }
 
   // ---- トースト ----
@@ -1019,6 +1094,8 @@ PD.app = (function () {
     pref: pref,
     memoFinish: memoFinish,
     estOpen: estOpen,
+    estMode: estMode,
+    loadSolved: loadSolved,
     estSelect: estSelect,
     estStart: estStart,
     estPick: estPick,

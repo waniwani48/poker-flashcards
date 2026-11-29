@@ -110,9 +110,9 @@ module.exports = {
     assert.doesNotThrow(function () {
       assert.deepStrictEqual(E.recSits(ghost), ['bb_call_btn'], '登録簿に無い id は選べない');
       var md = E.mapData(ghost, 'all');
-      assert.ok(md.total === 12 && md.rows.length === 6, '地図は記録を消さずに数える');
-      assert.doesNotThrow(function () { E.mapData(ghost, 'tx_sit'); E.catSummary(ghost); E.lineBlocked('tx_sit'); E.hasRecords(ghost); });
-      assert.strictEqual(E.catSummary(ghost).length, 6);
+      assert.ok(md.total === 9 && md.rows.length === 5, '地図は A の記録だけ数える（過去の B＝線当ては読まず、落ちない）');
+      assert.doesNotThrow(function () { E.mapData(ghost, 'tx_sit'); E.catSummary(ghost); E.hasRecords(ghost); });
+      assert.strictEqual(E.catSummary(ghost).length, 5);
       var out = E.recordAnswer(ghost, E.buildSession('bb_call_btn', 1, mulberry(1))[0], { ok: true }, 500, '2026-11-29');
       assert.strictEqual(out.stats['tx_sit|A|pairPlus|mid'].n, 5, '登録簿に無い id の記録は消えない');
       assert.ok(E.buildSession('tx_sit', 2, mulberry(2)).every(function (x) { return x.sit === REG[0].id; }), '無い id を指定しても先頭で出題できる');
@@ -222,32 +222,13 @@ module.exports = {
           assert.ok(it.q.length > 0);
           counts[it.cat] = (counts[it.cat] || 0) + 1;
         } else {
-          assert.strictEqual(sit.role, 'defend', 'B は defend だけ');
-          assert.ok(E.SIZES.indexOf(it.size) >= 0);
-          assert.strictEqual(it.alpha, PD.memo.ALPHA_MEMO[it.size], 'α は ALPHA_MEMO');
-          // 弱い順の累積で線が落ちる区分
-          var cum = 0, expect = null;
-          E.BAND_ORDER.forEach(function (c) {
-            var before = cum;
-            cum += it.raw[c];
-            if (expect === null && before < it.alpha && it.alpha <= cum) expect = c;
-          });
-          assert.strictEqual(it.answer, expect, 'B の正解区分 ' + it.board);
-          assert.ok(it.raw[it.answer] > 0);
-          // あいまいな境目は出ない
-          var cc = 0;
-          for (var b = 0; b < 4; b++) {
-            cc += it.raw[E.BAND_ORDER[b]];
-            assert.ok(Math.abs(cc - it.alpha) >= 3, 'あいまいな B が出た ' + it.board + ' ' + cc + ' vs ' + it.alpha);
-          }
-          it.zero.forEach(function (z) { assert.ok(z !== it.answer, '0% の区分は答えにならない'); assert.ok(it.raw[z] < 0.5); });
-          assert.ok(E.lineSentence(it).length > 0);
+          assert.fail('A 以外は出ない：' + it.type);
         }
       });
       return items;
     }
     var def = checkSession('bb_call_btn', 11);
-    assert.deepStrictEqual(def.map(function (x) { return x.type; }), ['A', 'B', 'A', 'B', 'A', 'B', 'A', 'B', 'A', 'B'], 'defend は A と B を交互');
+    assert.ok(def.length === 10 && def.every(function (x) { return x.type === 'A'; }), 'defend も 10 問すべて A（線当ては出さない）');
     E.SITUATIONS.filter(function (x) { return x.role === 'attack'; }).map(function (x) { return x.id; }).forEach(function (s) {
       var it = checkSession(s, 5);
       assert.ok(it.every(function (x) { return x.type === 'A'; }), 'attack は A だけ：' + s);
@@ -267,20 +248,9 @@ module.exports = {
     checkSession('bb_3bet_btn', 22).forEach(function (x) { askSet[x.cat] = true; });
     assert.ok(Object.keys(askSet).length >= 4, '聞く区分がばらける');
 
-    // B：全 alpha で、あいまいを弾いて作れる
-    [33, 50, 75].forEach(function (size) {
-      var it = E.makeItem({ sitId: 'bb_call_btn', type: 'B', cls: 'dry_high', size: size }, mulberry(size));
-      assert.ok(it && it.type === 'B', 'B を作れる ' + size);
-    });
-    // 線の文
-    var fake = { answer: 'aHigh', raw: { rest: 40, kHigh: 12, aHigh: 20, draw: 8, pairPlus: 20 }, bd: { rest: 40, kHigh: 12, aHigh: 20, draw: 8, pairPlus: 20 } };
-    assert.strictEqual(E.lineSentence(fake), '残りと Kハイ を全部降ろして、Aハイ の途中まで降ろします');
-    assert.strictEqual(E.lineSentence({ answer: 'draw', raw: { rest: 5, kHigh: 0, aHigh: 20, draw: 8, pairPlus: 67 }, bd: { rest: 5, kHigh: 0, aHigh: 20, draw: 8, pairPlus: 67 } }), '残りと Aハイ を全部降ろして、ドローの途中まで降ろします');
-    assert.strictEqual(E.lineSentence({ answer: 'rest', raw: fake.raw, bd: fake.bd }), '残り（40%）の中だけで払えます');
-    var lc = E.lineCat({ rest: 40, kHigh: 12, aHigh: 20, draw: 8, pairPlus: 20 }, 50);
-    assert.strictEqual(lc.cat, 'kHigh');
-    assert.strictEqual(lc.ambiguous, true, '52 と 50 は近い');
-    assert.strictEqual(E.lineCat({ rest: 40, kHigh: 12, aHigh: 20, draw: 8, pairPlus: 20 }, 30).ambiguous, false);
+    // 線当て（B）の部品は無い
+    assert.ok(E.lineCat === undefined && E.lineSentence === undefined && E.lineBlocked === undefined);
+    assert.ok(E.MAP_CATS.indexOf('line') < 0);
 
     // ---- 記録 ----
     withStorage(function () {
@@ -291,10 +261,10 @@ module.exports = {
       rec = E.recordAnswer(rec, itA, { ok: true, unknown: false }, 3000);
       rec = E.recordAnswer(rec, itA, { ok: false, unknown: false }, 5000);
       rec = E.recordAnswer(rec, itA, { ok: false, unknown: true }, 1000);
-      rec = E.recordAnswer(rec, itB, { ok: true, unknown: false }, 2000);
+      rec = E.recordAnswer(rec, itB, { ok: true, unknown: false }, 2000);   // 過去の B の記録（読めて、落ちない）
       var a = rec.stats['bb_call_btn|A|draw|mid'];
       assert.deepStrictEqual(a, { n: 3, ok: 1, unknown: 1, ms: 9000 }, '正解・不正解・わからないが別々');
-      assert.deepStrictEqual(rec.stats['bb_call_btn|B|aHigh|low'], { n: 1, ok: 1, unknown: 0, ms: 2000 });
+      assert.deepStrictEqual(rec.stats['bb_call_btn|B|line|low'], { n: 1, ok: 1, unknown: 0, ms: 2000 });
       assert.strictEqual(E.saveRec(rec), true);
       assert.deepStrictEqual(E.loadRec().stats, rec.stats, '保存して読める');
       assert.ok(globalThis.localStorage.getItem('pd_est_v1'), 'キーは pd_est_v1');
@@ -327,11 +297,13 @@ module.exports = {
       assert.deepStrictEqual(E.loadRec().daily, { date: '', n: 0 }, '壊れた daily は捨てる');
       E.saveRec(rec);
       // 集計
-      var items = [{ type: 'A', cat: 'draw' }, { type: 'A', cat: 'draw' }, { type: 'B', cat: 'line' }];
+      var items = [{ type: 'A', cat: 'draw' }, { type: 'A', cat: 'draw' }, { type: 'A', cat: 'pairPlus' }];
       var sm = E.summarize(items, [{ ok: true }, { ok: false, unknown: true }, { ok: true }]);
       assert.strictEqual(sm.ok, 2);
       assert.strictEqual(sm.unknown, 1);
-      assert.deepStrictEqual(sm.byCat.map(function (c) { return c.label + ' ' + c.ok + '/' + c.n; }), ['ドロー 1/2', '線当て 1/1']);
+      assert.deepStrictEqual(sm.byCat.map(function (c) { return c.label + ' ' + c.ok + '/' + c.n; }), ['ドロー 1/2', 'ペア以上 1/1']);
+      // 地図に過去の B は混ざらない
+      assert.strictEqual(E.mapData(rec).total, 3, 'B の記録は地図に入らない');
     });
 
     // ---- 帯の色：白文字（--ink）が 4.5:1 以上 ----

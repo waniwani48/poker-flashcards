@@ -3,7 +3,7 @@
 // 数字は表示しない。count / streak は data 属性に置き、見た目は css/ui-map.css に委ねる。
 // 行末「安定」バッジ＝PD.gaps.stableFamilies（⑨と同一関数）。下部に追加欄の履歴。セルタップでログ一覧。
 // mini(ctx) は Home 用の縮小版：行ラベル無し・次に出る族を強調しない。
-// その上に「見積もりの地図」（emapHtml）：行＝区分6、列＝ボードの種類6。見積もりの記録（PD.est.mapData）から作り、
+// その上に「見積もりの地図」（emapHtml）：行＝区分5、列＝ボードの種類6。見積もりの記録（PD.est.mapData）から作り、
 // 3件未満のマスは空（件数だけ）、3件以上は正答率（%）。マスを押すと、その区分×ボードの種類だけの10問を始める（ctx.estStart）。
 var root = typeof window !== 'undefined' ? window : globalThis;
 var PD = root.PD = root.PD || {};
@@ -198,17 +198,15 @@ PD.ui.map = (function () {
     return c.n ? c.n + '件（3件未満）' : '回答なし';
   }
 
-  function emapCellHtml(row, c, blocked) {
+  function emapCellHtml(row, c) {
     var api = estApi();
-    var off = blocked && row.cat === 'line';
     var inner = c.n >= 3
       ? '<span class="pd-emap-pct pd-mono">' + c.pct + '<span class="pd-emap-unit">%</span></span>'
       : (c.n ? '<span class="pd-emap-n pd-mono">' + c.n + '件</span>' : '');
     return (
       '<button type="button" class="pd-emap-cell" data-act="emap-go" data-level="' + c.level + '" data-n="' + c.n + '"' +
         ' data-cat="' + esc(row.cat) + '" data-bcls="' + esc(c.bcls) + '"' +
-        (off ? ' disabled aria-disabled="true"' : '') +
-        ' aria-label="' + esc(row.label + ' × ' + api.BCLS_LABEL[c.bcls] + '：' + emapCellText(c) + (off ? '（線当ては受ける側の場面だけ）' : '。このマスを10問')) + '">' +
+        ' aria-label="' + esc(row.label + ' × ' + api.BCLS_LABEL[c.bcls] + '：' + emapCellText(c) + '。このマスを10問') + '">' +
         inner +
       '</button>'
     );
@@ -222,7 +220,6 @@ PD.ui.map = (function () {
     var sits = api.recSits(rec);
     var sit = emapSit(ctx, sits);
     var d = api.mapData(rec, sit);
-    var blocked = api.lineBlocked(sit);
 
     function chip(id, label) {
       var on = id === sit;
@@ -251,9 +248,8 @@ PD.ui.map = (function () {
     var head = '<span class="pd-emap-corner" aria-hidden="true"></span>' +
       api.BOARD_CLASSES.map(function (b) { return '<span class="pd-emap-col" aria-hidden="true">' + esc(api.BCLS_SHORT[b]) + '</span>'; }).join('');
     var body = d.rows.map(function (row) {
-      var off = blocked && row.cat === 'line';
-      return '<span class="pd-emap-rowlabel"' + (off ? ' data-off="1"' : '') + '>' + esc(row.label) + '</span>' +
-        row.cells.map(function (c) { return emapCellHtml(row, c, blocked); }).join('');
+      return '<span class="pd-emap-rowlabel">' + esc(row.label) + '</span>' +
+        row.cells.map(function (c) { return emapCellHtml(row, c); }).join('');
     }).join('');
 
     var legend =
@@ -263,8 +259,7 @@ PD.ui.map = (function () {
         '<li><i class="pd-emap-key" data-level="good" aria-hidden="true"></i>80%以上</li>' +
         '<li><i class="pd-emap-key" data-level="empty" aria-hidden="true"></i>3件未満（件数だけ）</li>' +
       '</ul>' +
-      '<p class="pd-small pd-mute pd-emap-cols">ドライはドライ・ハイ、BW はブロードウェイSD、ペアはペアボード、モノはモノトーンです。マスを押すと、そのマスだけ10問出ます。' +
-        (blocked ? '線当ては受ける側の場面だけなので、いまは押せません。' : '') + '</p>';
+      '<p class="pd-small pd-mute pd-emap-cols">ドライはドライ・ハイ、BW はブロードウェイSD、ペアはペアボード、モノはモノトーンです。マスを押すと、そのマスだけ10問出ます。</p>';
 
     return (
       '<section class="pd-card pd-emap" aria-labelledby="pd-emap-h">' +
@@ -276,7 +271,7 @@ PD.ui.map = (function () {
     );
   }
 
-  /** ホーム用：見積もりの記録があるときの要約（区分6つの正答率を横棒で。3件未満は「—」）。記録が無ければ空文字 */
+  /** ホーム用：見積もりの記録があるときの要約（区分5つの正答率を横棒で。3件未満は「—」）。記録が無ければ空文字 */
   function estSummaryHtml() {
     var api = estApi();
     if (!api || typeof api.catSummary !== 'function') return '';

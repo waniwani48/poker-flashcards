@@ -61,7 +61,7 @@ module.exports = {
       assert.ok(PD.ui.home.html(ctx).indexOf('data-act="est"') >= 0, 'ホームに入口');
       assert.ok(PD.ui.home.html(ctx).indexOf('ランダムなボードで内訳を当てる・1問5秒') >= 0);
 
-      // ---- 開始画面：7チップ＋おまかせ。前回の選択を覚える ----
+      // ---- 開始画面：7チップ＋おまかせ。前回の選択を覚える（解いたデータが無い端末では切り替えも出ない） ----
       app.estOpen();
       assert.strictEqual(ctx.est.phase, 'setup');
       var hs = ui.html(ctx);
@@ -75,7 +75,7 @@ module.exports = {
       assert.strictEqual(ctx.est.sel, 'btn_open', '開き直すと前回の選択');
       assert.ok(/data-v="btn_open"[^>]*aria-pressed="true"/.test(ui.html(ctx)));
 
-      // ---- 出題（BB コール：A→B 交互） ----
+      // ---- 出題（BB コール：10問すべて A） ----
       var origRandom = Math.random;
       var rg = mulberry(99);
       Math.random = rg;
@@ -88,7 +88,8 @@ module.exports = {
       assert.strictEqual((hA.match(/data-act="opt"/g) || []).length, 4, 'A は4択');
       assert.ok(hA.indexOf('pd-drill-cardface') >= 0, 'ボードは既存のカード表示');
       assert.ok(hA.indexOf('1/10') >= 0 && hA.indexOf('aria-label="1/10"') >= 0, '進捗は 1/10（aria-label にも）');
-      assert.ok(m.items[0].type === 'A' && m.items[1].type === 'B');
+      assert.ok(m.items.every(function (x) { return x.type === 'A'; }), '10問すべて内訳当て（線当ては出ない）');
+      assert.ok(hA.indexOf('線当て') < 0);
 
       // 正解 → reveal・約1.1秒の自動タイマー・記録
       var startedAt = m.shownAt;
@@ -110,22 +111,17 @@ module.exports = {
       assert.strictEqual(m.idx, 1);
       assert.strictEqual(m.phase, 'ask');
 
-      // B：選択肢5つ、0% は disabled
+      // 2問目：不正解（押した選択肢が赤×、正解が緑○）→ タイマー無し・次へで進む
       var itB = m.items[1];
       var hB = ui.html(ctx);
-      assert.strictEqual((hB.match(/data-act="opt"/g) || []).length, 5, 'B は区分5つ');
-      assert.ok(hB.indexOf('弱い順は目安です。実際の境目は、バックドアやキッカーで前後します。') >= 0);
-      assert.strictEqual((hB.match(/data-act="opt"[^>]*disabled/g) || []).length, itB.zero.length, '0% の区分は押せない');
-      assert.ok(!/(^|[^0-9])0%/.test(hB), '答える前は 0% を出さない');
-      // 不正解（押した区分が赤×、正解が緑○）→ タイマー無し・次へで進む
-      var wrong = itB.opts.filter(function (c) { return c !== itB.answer && itB.zero.indexOf(c) < 0; })[0];
+      assert.strictEqual((hB.match(/data-act="opt"/g) || []).length, 4, 'A は4択');
+      var wrong = itB.opts.filter(function (c) { return c !== itB.answer; })[0];
       app.estPick(wrong);
       assert.strictEqual(m.result.ok, false);
       assert.strictEqual(Object.keys(timers).length, 0, '不正解は自動で進まない');
       var hW = ui.html(ctx);
       assert.ok(hW.indexOf('data-state="wrong"') >= 0 && hW.indexOf('data-state="correct"') >= 0 && hW.indexOf('×') >= 0);
-      if (itB.zero.length) assert.ok(/(^|[^0-9])0%/.test(hW), '答えた後は全区分の割合を出す');
-      assert.ok(hW.indexOf('pd-est-line') >= 0 && hW.indexOf('data-act="next"') >= 0, '帯の上に線と次へ');
+      assert.ok(hW.indexOf('pd-est-band') >= 0 && hW.indexOf('pd-est-line') < 0 && hW.indexOf('data-act="next"') >= 0, '帯と次へ（線は無い）');
       app.estNext();
 
       // わからない（A）
@@ -143,14 +139,14 @@ module.exports = {
       var streakBefore = (ctx.state.counters.streak || {}).last;
       while (m.phase !== 'done') {
         var it = m.items[m.idx];
-        app.estPick(it.type === 'A' ? it.answer : it.answer);
+        app.estPick(it.answer);
         app.estNext();
       }
       assert.strictEqual(m.phase, 'done');
       var hD = ui.html(ctx);
       assert.ok(hD.indexOf('もう10問') >= 0 && hD.indexOf('data-go="home"') >= 0);
       assert.ok(/正解 <span[^>]*>8<\/span>\/10/.test(hD), '正解数 8/10（不正解1・わからない1）：' + (hD.match(/正解 <span[^>]*>\d+<\/span>\/10/) || [''])[0]);
-      assert.ok(/ドロー|ペア以上|Aハイ|Kハイ|ペアもドローも無いハンド/.test(hD) && hD.indexOf('線当て') >= 0 && /\d\/\d/.test(hD), '区分ごとの正答');
+      assert.ok(/ドロー|ペア以上|Aハイ|Kハイ|ペアもドローも無いハンド/.test(hD) && hD.indexOf('線当て') < 0 && /\d\/\d/.test(hD), '区分ごとの正答');
       assert.strictEqual(ctx.state.counters.streak.last, PD.util.today(), '終了で今日やった扱い');
       assert.ok(ctx.state.counters.streak.n >= 1);
       var total = 0;
@@ -166,7 +162,7 @@ module.exports = {
       assert.strictEqual(ctx.est.idx, 0);
       assert.notStrictEqual(ctx.est, m);
 
-      // attack：A だけ
+      // attack も A だけ
       app.estStart('bb_3bet_btn');
       assert.ok(ctx.est.items.every(function (x) { return x.type === 'A'; }));
 
@@ -186,12 +182,11 @@ module.exports = {
       var css = fs.readFileSync(path.join(CSS, 'ui-est.css'), 'utf8');
       assert.ok(/\.pd-est-opt\s*\{[^}]*min-height:\s*(4[8-9]|[5-9]\d)px/.test(css), '選択肢は高さ 48px 以上');
       assert.ok(/\.pd-est-opt-num\s*\{[^}]*min-height:\s*(6[4-9]|[7-9]\d)px/.test(css), '4択は 64px 以上');
-      assert.ok(/\.pd-est-opt-cat\s*\{[^}]*min-height:\s*(4[8-9]|[5-9]\d)px/.test(css), '線当ては 1 行 48px 以上');
       assert.ok(css.indexOf('outline: none') < 0 && css.indexOf('outline: 0') < 0, 'フォーカス表示を消さない');
       var idx = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
       var sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-      assert.ok(idx.indexOf('css/ui-est.css?v=31') >= 0 && idx.indexOf('js/est.js?v=31') >= 0 && idx.indexOf('js/ui/est.js?v=31') >= 0);
-      assert.ok(sw.indexOf("'./css/ui-est.css'") >= 0 && sw.indexOf("'./js/est.js'") >= 0 && sw.indexOf("'./js/ui/est.js'") >= 0 && sw.indexOf("var V = '31'") >= 0);
+      assert.ok(idx.indexOf('css/ui-est.css?v=32') >= 0 && idx.indexOf('js/est.js?v=32') >= 0 && idx.indexOf('js/ui/est.js?v=32') >= 0);
+      assert.ok(sw.indexOf("'./css/ui-est.css'") >= 0 && sw.indexOf("'./js/est.js'") >= 0 && sw.indexOf("'./js/ui/est.js'") >= 0 && sw.indexOf("var V = '32'") >= 0);
       void home;
     } finally {
       globalThis.setTimeout = realSet;

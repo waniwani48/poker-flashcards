@@ -86,14 +86,10 @@ module.exports = {
       var s3 = E.buildSession({ sit: 'bb_call_btn', cat: 'pairPlus', bcls: 'low', n: 10 }, undefined, mulberry(3));
       assert.ok(s3.every(function (x) { return x.cat === 'pairPlus' && x.bcls === 'low' && x.type === 'A'; }), 'cat と bcls の両方');
 
-      var s4 = E.buildSession({ sit: 'bb_call_btn', cat: 'line', n: 10 }, undefined, mulberry(4));
-      assert.ok(s4.length === 10 && s4.every(function (x) { return x.type === 'B'; }), 'line は線当てだけ');
-      var s4b = E.buildSession({ sit: 'random', cat: 'line', n: 12 }, undefined, mulberry(5));
-      assert.ok(s4b.every(function (x) { return x.type === 'B' && E.sitById(x.sit).role === 'defend'; }), 'おまかせ＋line は受ける側だけ');
-
-      var s5 = E.buildSessionInfo({ sit: 'bb_3bet_btn', cat: 'line', n: 10 }, undefined, mulberry(6));
-      assert.ok(s5.items.length === 10 && s5.items.every(function (x) { return x.type === 'A'; }), 'attack では line が出ない');
-      assert.ok(s5.note.indexOf('線当て') >= 0, '緩めたことを1行で伝える：' + s5.note);
+      // 線当て（line）はもう出さない：古い呼び出しでも A だけ、注記も出ない
+      var s4 = E.buildSessionInfo({ sit: 'bb_call_btn', cat: 'line', n: 10 }, undefined, mulberry(4));
+      assert.ok(s4.items.length === 10 && s4.items.every(function (x) { return x.type === 'A'; }), 'line を指定しても A だけ');
+      assert.strictEqual(s4.note, '');
 
       var s6 = E.buildSession({ sit: 'utg_open', n: 10 }, undefined, mulberry(7));
       assert.ok(s6.every(function (x) { return x.type === 'A' && x.sit === 'utg_open'; }), 'sit 指定');
@@ -108,7 +104,7 @@ module.exports = {
       var old1 = E.buildSession('bb_call_btn', 10, mulberry(11));
       var old2 = E.buildSession('bb_call_btn', 10, mulberry(11));
       assert.deepStrictEqual(old1.map(function (x) { return x.board + x.q; }), old2.map(function (x) { return x.board + x.q; }));
-      assert.ok(old1[0].type === 'A' && old1[1].type === 'B', 'defend は A→B 交互のまま');
+      assert.ok(old1.every(function (x) { return x.type === 'A'; }), 'defend も A だけ');
 
       // ---------------- 寄せ ----------------
       function countCat(items) {
@@ -152,10 +148,10 @@ module.exports = {
       add('bb_call_btn', 'A', 'pairPlus', 'low', 3, 1);    // 3/4 = 75%
       add('bb_3bet_btn', 'A', 'air', 'mono', 4, 0);        // 100%
       add('bb_call_btn', 'A', 'aHigh', 'paired', 1, 1);    // 2件（3件未満）
-      add('bb_call_btn', 'B', 'line', 'dry_high', 2, 2);   // 2/4 = 50%（線当て）
+      add('bb_call_btn', 'B', 'line', 'dry_high', 2, 2);   // 過去の線当ての記録：地図・要約には入らない
       var md = E.mapData(rec);
-      assert.strictEqual(md.rows.length, 6);
-      assert.deepStrictEqual(md.rows.map(function (r) { return r.cat; }), ['pairPlus', 'draw', 'air', 'aHigh', 'kHigh', 'line']);
+      assert.strictEqual(md.rows.length, 5);
+      assert.deepStrictEqual(md.rows.map(function (r) { return r.cat; }), ['pairPlus', 'draw', 'air', 'aHigh', 'kHigh']);
       assert.ok(md.rows.every(function (r) { return r.cells.length === 6; }));
       assert.deepStrictEqual(md.rows[0].cells.map(function (c) { return c.bcls; }), ['dry_high', 'bw_sd', 'mid', 'low', 'paired', 'mono']);
       var cDraw = md.rows[1].cells[2];
@@ -172,20 +168,18 @@ module.exports = {
       assert.strictEqual(cFew.pct, null, '3件未満は%を出さない');
       assert.strictEqual(cFew.level, 'empty');
       assert.strictEqual(md.rows[4].cells[0].n, 0);
-      assert.strictEqual(md.rows[5].cells[0].n, 4, '線当ては種類 B の回答');
-      assert.strictEqual(md.rows[5].cells[0].pct, 50);
-      assert.deepStrictEqual([md.worst.cat, md.worst.bcls, md.worst.ok, md.worst.n], ['draw', 'mid', 2, 7], 'いちばん外しているマス（正答率29% が最低。線当て25% は…）'.length ? ['draw', 'mid', 2, 7] : null);
-      void 0;
+      assert.strictEqual(md.total, 7 + 4 + 4 + 2, '過去の B は数えない');
+      assert.deepStrictEqual([md.worst.cat, md.worst.bcls, md.worst.ok, md.worst.n], ['draw', 'mid', 2, 7], 'いちばん外しているマス（正答率29% が最低）');
       // 絞り込み
       var mdAtk = E.mapData(rec, 'bb_3bet_btn');
       assert.strictEqual(mdAtk.rows[2].cells[5].n, 4);
       assert.strictEqual(mdAtk.rows[1].cells[2].n, 0, 'シチュエーションで絞る');
       assert.deepStrictEqual([mdAtk.worst.cat, mdAtk.worst.bcls], ['air', 'mono'], '絞り込んだ中から選ぶ');
-      assert.ok(E.lineBlocked('bb_3bet_btn') && E.lineBlocked('btn_open') && !E.lineBlocked('bb_call_btn') && !E.lineBlocked('all') && !E.lineBlocked('random'));
       assert.deepStrictEqual(E.recSits(rec), ['bb_call_btn', 'bb_3bet_btn']);
       assert.strictEqual(E.mapData(E.emptyRec()).worst, null);
       var cs = E.catSummary(rec);
-      assert.strictEqual(cs.length, 6);
+      assert.strictEqual(cs.length, 5);
+      assert.ok(cs.every(function (c) { return c.cat !== 'line'; }));
       assert.strictEqual(cs[0].pct, 75);
       assert.strictEqual(cs[3].pct, null, 'Aハイは2件＝—');
 
@@ -218,12 +212,13 @@ module.exports = {
       assert.ok(hR.indexOf('data-r="ok"') >= 0, '正解の区切りは ok');
       assert.ok(/class="pd-q-slot"/.test(hA) && /class="pd-q-slot"/.test(hR));
       app.estNext();
-      // 線当て：縦5行
+      // 2問目も内訳当て（4択）。線当ては出ない
       var hB = ui.html(ctx);
-      assert.ok(/data-opts="cat"/.test(hB) && (hB.match(/data-act="opt"/g) || []).length === 5, '線当ては5区分');
+      assert.ok(/data-opts="num"/.test(hB) && (hB.match(/data-act="opt"/g) || []).length === 4 && hB.indexOf('線当て') < 0);
       assert.ok(idxOf(hB, 'pd-q-dock') < idxOf(hB, 'data-act="opt"'));
       var itB = m.items[1];
-      var wrongB = itB.opts.filter(function (c) { return c !== itB.answer && itB.zero.indexOf(c) < 0; })[0];
+      assert.strictEqual(itB.type, 'A');
+      var wrongB = itB.opts.filter(function (c) { return c !== itB.answer; })[0];
       app.estPick(wrongB);
       assert.ok(ui.html(ctx).indexOf('data-r="ng"') >= 0, '不正解の区切りは ng');
       app.estNext();
@@ -237,7 +232,7 @@ module.exports = {
       var hD = ui.html(ctx);
       var pWeak = idxOf(hD, '外した区分をもう10問'), pAgain = idxOf(hD, '>もう10問<'), pHome = idxOf(hD, '>練習へ<');
       assert.ok(pWeak > 0 && pWeak < pAgain && pAgain < pHome, '外した区分→もう10問→練習へ の順');
-      assert.ok(/data-act="again-weak" data-cat="(pairPlus|draw|air|aHigh|kHigh|line)"/.test(hD));
+      assert.ok(/data-act="again-weak" data-cat="(pairPlus|draw|air|aHigh|kHigh)"/.test(hD));
       assert.ok(hD.indexOf('pd-q-dock') >= 0 && hD.indexOf('data-go="home">練習へ') >= 0);
       // 全問正解なら外した区分のボタンは出ない
       app.estStart('bb_3bet_btn');
@@ -273,8 +268,8 @@ module.exports = {
 
       // 絞り込みで始めると記録が残り、緩めたときは1行出る
       app.estStart('bb_3bet_btn', { cat: 'line' });
-      assert.ok(ctx.est.items.every(function (x) { return x.type === 'A'; }));
-      assert.ok(ui.html(ctx).indexOf('pd-q-relax') >= 0 && ui.html(ctx).indexOf('線当て') >= 0, '緩めた理由を画面に出す');
+      assert.ok(ctx.est.items.length === 10 && ctx.est.items.every(function (x) { return x.type === 'A'; }));
+      assert.ok(ui.html(ctx).indexOf('pd-q-relax') < 0 && ui.html(ctx).indexOf('線当て') < 0, '線当ての注記は出ない');
       app.estStart('bb_call_btn', { cat: 'draw', bcls: 'mid' });
       assert.ok(ctx.est.items.every(function (x) { return x.cat === 'draw' && x.bcls === 'mid'; }));
       assert.ok(ui.html(ctx).indexOf('pd-q-relax') < 0);
@@ -389,14 +384,14 @@ module.exports = {
       E.clearRec();
       var hE0 = mapUi.emapHtml(ctx);
       assert.ok(hE0.indexOf('見積もりを10問やると、ここに地図が出ます') >= 0 && hE0.indexOf('見積もりを始める') >= 0 && hE0.indexOf('ここを10問') < 0, '記録が無いとき');
-      assert.strictEqual((hE0.match(/class="pd-emap-cell"/g) || []).length, 36, '6×6 のマス');
-      assert.strictEqual((hE0.match(/data-level="empty"/g) || []).length >= 36, true);
+      assert.strictEqual((hE0.match(/class="pd-emap-cell"/g) || []).length, 30, '5×6 のマス');
+      assert.strictEqual((hE0.match(/data-level="empty"/g) || []).length >= 30, true);
       E.saveRec(rec);
       ctx.estMapSit = 'all';
       var hE = mapUi.emapHtml(ctx);
       assert.ok(hE.indexOf('いちばん外している：<b>ドロー × ミドル</b><span class="pd-mono">（2/7）</span>') >= 0, 'いちばん外している行');
       assert.ok(/data-act="emap-go" data-cat="draw" data-bcls="mid">ここを10問/.test(hE));
-      ['ペア以上', 'ドロー', '降りる原資', 'Aハイ', 'Kハイ', '線当て', 'ドライ', 'BW', 'ミドル', 'ロー', 'ペア', 'モノ'].forEach(function (w) {
+      ['ペア以上', 'ドロー', '降りる原資', 'Aハイ', 'Kハイ', 'ドライ', 'BW', 'ミドル', 'ロー', 'ペア', 'モノ'].forEach(function (w) {
         assert.ok(hE.indexOf('>' + w + '<') >= 0, '行・列の名前：' + w);
       });
       assert.ok(/data-level="weak"[^>]*data-n="7"[^>]*data-cat="draw" data-bcls="mid"/.test(hE) && hE.indexOf('>29<span class="pd-emap-unit">%</span>') >= 0, '3件以上は%を数字で');
@@ -404,14 +399,11 @@ module.exports = {
       assert.ok(/data-level="good"/.test(hE) && /data-level="mid"/.test(hE));
       assert.ok(hE.indexOf('50%未満') >= 0 && hE.indexOf('80%以上') >= 0 && hE.indexOf('pd-emap-legend') >= 0, '凡例');
       assert.ok(hE.indexOf('data-v="all"') >= 0 && hE.indexOf('data-v="bb_call_btn"') >= 0 && hE.indexOf('data-v="bb_3bet_btn"') >= 0 && hE.indexOf('data-v="btn_open"') < 0, '絞り込みは「すべて」＋記録のあるシチュエーション');
-      assert.ok(!/data-cat="line"[^>]*disabled/.test(hE), 'すべて：線当ても押せる');
+      assert.ok(hE.indexOf('線当て') < 0 && hE.indexOf('data-cat="line"') < 0, '地図に線当ての行は無い');
       ctx.estMapSit = 'bb_3bet_btn';
       var hE3 = mapUi.emapHtml(ctx);
-      assert.ok(/data-cat="line" data-bcls="[a-z_]+" disabled aria-disabled="true"/.test(hE3), 'attack だけの絞り込みでは線当ての行が押せない');
-      assert.strictEqual((hE3.match(/data-cat="line"[^>]*disabled/g) || []).length, 6);
-      assert.strictEqual((hE3.match(/data-cat="draw"[^>]*disabled/g) || []).length, 0);
+      assert.ok(hE3.indexOf('data-cat="line"') < 0 && (hE3.match(/data-cat="draw"[^>]*disabled/g) || []).length === 0);
       ctx.estMapSit = 'bb_call_btn';
-      assert.ok(!/data-cat="line"[^>]*disabled/.test(mapUi.emapHtml(ctx)), 'defend なら押せる');
       assert.ok(/class="pd-emap-grid"/.test(hE) && /grid-template-columns:\s*68px repeat\(6, minmax\(0, 1fr\)\)/.test(mapCss), '横にはみ出さない格子（375px）');
       // 全体のHTMLでは弱点マップの上に出る
       var fullMap = mapUi.html(ctx);
@@ -437,9 +429,9 @@ module.exports = {
       mroot.listeners.click({ target: mapBtn('emap-sit', { 'data-v': 'bb_call_btn' }), preventDefault: function () {} });
       assert.strictEqual(mctx2.estMapSit, 'bb_call_btn');
       assert.ok(mroot.card.outerHTML.indexOf('pd-emap') >= 0 && mroot.card.outerHTML.indexOf('aria-pressed="true"') >= 0, '絞り込みでその場に描き直す');
-      mroot.listeners.click({ target: mapBtn('emap-go', { 'data-cat': 'line', 'data-bcls': 'low' }), preventDefault: function () {} });
-      assert.deepStrictEqual(mapCalls[1], ['bb_call_btn', { cat: 'line', bcls: 'low' }], '絞り込みのシチュエーションで始める');
-      mroot.listeners.click({ target: mapBtn('emap-go', { 'data-cat': 'line', 'data-bcls': 'low' }, true), preventDefault: function () {} });
+      mroot.listeners.click({ target: mapBtn('emap-go', { 'data-cat': 'kHigh', 'data-bcls': 'low' }), preventDefault: function () {} });
+      assert.deepStrictEqual(mapCalls[1], ['bb_call_btn', { cat: 'kHigh', bcls: 'low' }], '絞り込みのシチュエーションで始める');
+      mroot.listeners.click({ target: mapBtn('emap-go', { 'data-cat': 'kHigh', 'data-bcls': 'low' }, true), preventDefault: function () {} });
       assert.strictEqual(mapCalls.length, 2, '押せないマスは何も始めない');
       mroot.listeners.click({ target: mapBtn('emap-start'), preventDefault: function () {} });
       assert.deepStrictEqual(mapCalls[2], ['quick']);
@@ -466,7 +458,7 @@ module.exports = {
       E.saveRec(rec);
       var hh = home.html(ctx);
       assert.ok(hh.indexOf('pd-home-ebars') >= 0 && hh.indexOf('まだ記録がありません') < 0, '見積もりの記録があれば要約に置き換わる');
-      assert.strictEqual((hh.match(/class="pd-home-ebar"/g) || []).length, 6, '区分6つ');
+      assert.strictEqual((hh.match(/class="pd-home-ebar"/g) || []).length, 5, '区分5つ');
       assert.ok(hh.indexOf('data-go="map"') >= 0, '押すと弱点タブ');
       assert.ok(/pd-home-ebar-val pd-mono">—</.test(hh) && /pd-home-ebar-val pd-mono">75%</.test(hh), '3件未満は—、それ以外は%');
       E.clearRec();
@@ -475,7 +467,7 @@ module.exports = {
       var idxHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
       var swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
       assert.ok(idxHtml.indexOf('?v=26') < 0, 'index.html に ?v=26 が残っていない');
-      assert.ok(idxHtml.indexOf('?v=31') >= 0 && /var V = '31'/.test(swJs));
+      assert.ok(idxHtml.indexOf('?v=32') >= 0 && idxHtml.indexOf('?v=31') < 0 && /var V = '32'/.test(swJs));
     } finally {
       globalThis.setTimeout = realSet;
       globalThis.clearTimeout = realClear;

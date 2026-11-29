@@ -1,7 +1,8 @@
 // premise-drill: PD.ui.home。練習タブ（ホーム）。
-// 上から：（再開カード）→ 主ボタン1つ → 今日のメニュー3行（暗記／見積もり／じっくり）→ 弱点マップの入口 →（レンジ表の案内）。
+// 上から：（再開カード）→ 主ボタン1つ → 今日のメニュー（暗記／見積もり／フォールド判断／じっくり）→ 弱点マップの入口 →（レンジ表の案内）。
+// フォールド判断は、解いたデータ（PD.solved）を読み込めている端末だけ（plan.solved.available）。無ければ行も主ボタンの段も出ない。
 // 主ボタンは「今日まだ終わっていない最初のメニュー」を始める。状態は ctx 経由のみ（todayPlan は PD.app から）。
-// 出題開始は ctx.next()、暗記は ctx.memoStart()、見積もりは ctx.estQuick()／ctx.estOpen()。
+// 出題開始は ctx.next()、暗記は ctx.memoStart()、見積もりは ctx.estQuick('count')／ctx.estOpen('count')、フォールド判断は ctx.estQuick('rank')／ctx.estOpen('rank')。
 var root = typeof window !== 'undefined' ? window : globalThis;
 var PD = root.PD = root.PD || {};
 PD.ui = PD.ui || {};
@@ -21,7 +22,7 @@ PD.ui.home = (function () {
     if (PD.app && typeof PD.app.todayPlan === 'function') {
       try { return PD.app.todayPlan(); } catch (e) { /* 既定値へ */ }
     }
-    return { memo: { due: 0, newAvail: 0, boardLeft: 0, finished: false }, est: { n: 0, max: EST_N }, drill: { committedToday: 0 }, live: { n: 0, max: 3 } };
+    return { memo: { due: 0, newAvail: 0, boardLeft: 0, finished: false }, est: { n: 0, max: EST_N }, solved: { n: 0, max: EST_N, available: false }, drill: { committedToday: 0 }, live: { n: 0, max: 3 } };
   }
 
   function memoLeft(plan) {
@@ -32,6 +33,13 @@ PD.ui.home = (function () {
 
   function estDone(plan) {
     var e = (plan && plan.est) || {};
+    return (Number(e.n) || 0) >= (Number(e.max) || EST_N);
+  }
+
+  function foldAvailable(plan) { return !!(plan && plan.solved && plan.solved.available); }
+
+  function foldDone(plan) {
+    var e = (plan && plan.solved) || {};
     return (Number(e.n) || 0) >= (Number(e.max) || EST_N);
   }
 
@@ -48,6 +56,7 @@ PD.ui.home = (function () {
       return { kind: 'memo', act: 'memo', label: '暗記を始める', note: left + ' 枚・約 ' + min + ' 分' };
     }
     if (!estDone(plan)) return { kind: 'est', act: 'est-quick', label: '見積もり 10問', note: '約1分' };
+    if (foldAvailable(plan) && !foldDone(plan)) return { kind: 'fold', act: 'fold-quick', label: 'フォールド判断 10問', note: '約2分' };
     if (!drillDone(plan)) return { kind: 'drill', act: 'today', label: 'じっくり1問', note: '前提票・約5分' };
     return { kind: 'more', act: 'est-quick', label: 'もう10問（見積もり）', note: '今日の分は終わりました' };
   }
@@ -96,19 +105,21 @@ PD.ui.home = (function () {
   function menuHtml(plan) {
     var left = memoLeft(plan);
     var estLeft = Math.max(0, ((plan.est && plan.est.max) || EST_N) - ((plan.est && plan.est.n) || 0));
+    var foldLeft = Math.max(0, ((plan.solved && plan.solved.max) || EST_N) - ((plan.solved && plan.solved.n) || 0));
     return (
       '<section class="pd-home-menu" aria-labelledby="pd-home-menu-h">' +
         '<h2 id="pd-home-menu-h" class="pd-home-menu-title pd-small pd-mute">今日のメニュー</h2>' +
         '<ul class="pd-home-menu-rows">' +
           menuRow('memo', '暗記', 'タップで答える・1問3秒', left === 0, left + '枚') +
           menuRow('est', '見積もり', 'ランダムなボードで内訳を当てる・1問5秒', estDone(plan), estLeft + '問') +
+          (foldAvailable(plan) ? menuRow('fold', 'フォールド判断', 'ソルバーで解いたボードで、フォールドか続けるかを答える', foldDone(plan), foldLeft + '問') : '') +
           menuRow('today', 'じっくり', '前提票を1問、欄を順に埋める・約5分', drillDone(plan), '1問') +
         '</ul>' +
       '</section>'
     );
   }
 
-  /** 見積もりの記録があるときの要約（区分6つの正答率の横棒）。無ければ空文字 */
+  /** 見積もりの記録があるときの要約（区分5つの正答率の横棒）。無ければ空文字 */
   function estSummary() {
     if (PD.ui && PD.ui.map && typeof PD.ui.map.estSummaryHtml === 'function') {
       try { return PD.ui.map.estSummaryHtml() || ''; } catch (e) { return ''; }
@@ -219,10 +230,16 @@ PD.ui.home = (function () {
         if (typeof ctx.memoStart === 'function') ctx.memoStart();
       } else if (act === 'est') {
         ev.preventDefault();
-        if (typeof ctx.estOpen === 'function') ctx.estOpen();
+        if (typeof ctx.estOpen === 'function') ctx.estOpen('count');
+      } else if (act === 'fold') {
+        ev.preventDefault();
+        if (typeof ctx.estOpen === 'function') ctx.estOpen('rank');
       } else if (act === 'est-quick') {
         ev.preventDefault();
-        if (typeof ctx.estQuick === 'function') ctx.estQuick();
+        if (typeof ctx.estQuick === 'function') ctx.estQuick('count');
+      } else if (act === 'fold-quick') {
+        ev.preventDefault();
+        if (typeof ctx.estQuick === 'function') ctx.estQuick('rank');
       } else if (act === 'today') {
         ev.preventDefault();
         startToday(ctx);

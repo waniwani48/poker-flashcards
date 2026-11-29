@@ -170,12 +170,12 @@ PD.memo = (function (cardsDep, wizardDep) {
 
   /** deck hands：「このハンドはどうする？」。grp 10・11・12 の順に新規が出る */
   var HANDS_GROUPS = [
-    { grp: 10, node: 'bb_vs_4bet', hands: ['AA', 'QQ', 'TT', 'AKo', 'AQs', 'A5s', 'AJs', 'AQo', '76s', 'KQo'],
+    { grp: 10, node: 'bb_vs_4bet', hands: ['AA', 'QQ', 'TT', 'AKo', 'AQs', 'A5s', 'AJs', 'AQo', '76s', 'KQo'], conf: 'one',
       note: 'ジャムは KK〜JJ・AK・AQs と A5s・A4s です。AA・TT・AQo は、コールとジャムを混ぜます。コールで残るのは、AJs とスーテッドコネクターが中心です。' },
-    { grp: 11, node: 'btn_vs_3bet', hands: ['AA', 'JJ', 'TT', '99', '55', 'AKo', 'AQo', 'AJs', 'KQs', 'KJo'],
+    { grp: 11, node: 'btn_vs_3bet', hands: ['AA', 'JJ', 'TT', '99', '55', 'AKo', 'AQo', 'AJs', 'KQs', 'KJo'], conf: 'one',
       note: '4ベットは JJ 以上と AK です。TT・AQ・KQo・AJo は、コールと 4ベットを混ぜます。コールは 99〜66 と、スーテッドのブロードウェイが中心です。' },
-    { grp: 12, node: 'bb_vs_open', hands: ['TT', '99', '88', 'AJs', 'AJo', 'A5s', 'KQo', 'JTs', 'K2s', 'A6o'],
-      note: '3ベットは TT 以上・AJs 以上・AQo 以上・KQs と A5s が中心です。99 やスーテッドコネクターは、コールと 3ベットを混ぜます。' }
+    { grp: 12, node: 'bb_vs_open', hands: ['TT', 'AQs', 'KQs', '99', 'KQo', 'JTs', '77', 'K9s', 'K2s', 'A6o'], conf: 'two',
+      note: '3ベットは、TT 以上・AQs 以上・AKo・KQs が、どちらのソルバーでもほぼ毎回です。AJs・AQo・A5s や 88 は、ソルバーによってコールと 3ベットの混ざり方が変わるので、ここでは聞きません。' }
   ];
 
   function buildHandsCards() {
@@ -188,7 +188,7 @@ PD.memo = (function (cardsDep, wizardDep) {
       g.hands.forEach(function (h) {
         out.push({
           id: 'pick_hand_' + g.node + '_' + h, deck: 'hands', kind: 'pick', grp: g.grp,
-          sit: node.label, q: h + ' はどうする？', hand: h, node: g.node,
+          sit: node.label, q: h + ' はどうする？', hand: h, node: g.node, conf: g.conf,
           opts: ['フォールド', 'コール', node.raiseLabel, '混合'],
           a: hm.actionLabel(g.node, hm.stateOf(g.node, h)), note: g.note
         });

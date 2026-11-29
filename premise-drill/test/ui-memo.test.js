@@ -252,6 +252,31 @@ function run(assert) {
   var hHandUnk = memoUi.html(ctxWith({ items: oneItem(handCard), phase: 'reveal', result: { pick: null, ok: false, unknown: true } }));
   assert.ok(hHandUnk.indexOf('答え：<span>コール</span>') >= 0, '文字の答え');
 
+  // 出どころ（3種類）：pick の答え合わせの最後（覚え方の下）に1行
+  var SRC_MAP = '出どころ：ソルバーの解を4段階に丸めたレンジから計算。全体の頻度と照合済みです。';
+  var SRC_TWO = '確かさ：2つのソルバーで同じ答えです。';
+  var SRC_ONE = '確かさ：1つのソルバーで確認した答えです。境目のハンドは、ソルバーによって変わることがあります。';
+  var SRC_PLAIN = '出どころ：同梱レンジから計算した値です。';
+  var okRes = { pick: 'コール', ok: true, unknown: false };
+  function srcOf(id) {
+    var c = realMemoForPick.CARDS.filter(function (x) { return x.id === id; })[0];
+    assert.ok(c, id);
+    return memoUi.html(ctxWith({ items: oneItem(c), phase: 'reveal', result: okRes }));
+  }
+  var hSrcMap = memoUi.html(ctxWith({ items: oneItem(mapCard), phase: 'reveal', result: { pick: 30, ok: true, unknown: false } }));
+  assert.ok(hSrcMap.indexOf('class="pd-src pd-small">' + SRC_MAP) >= 0, 'map カードの出どころ');
+  assert.ok(hSrcMap.indexOf('覚え方：') < hSrcMap.indexOf('pd-src'), '出どころは覚え方の下');
+  assert.ok(hSrcMap.indexOf(SRC_TWO) < 0 && hSrcMap.indexOf(SRC_PLAIN) < 0, 'map は他の文言を出さない');
+  var hSrcTwo = srcOf('pick_hand_bb_vs_open_TT');
+  assert.ok(hSrcTwo.indexOf('pd-src') >= 0 && hSrcTwo.indexOf(SRC_TWO) >= 0 && hSrcTwo.indexOf(SRC_ONE) < 0, 'conf=two');
+  var hSrcOne = srcOf('pick_hand_btn_vs_3bet_AA');
+  assert.ok(hSrcOne.indexOf(SRC_ONE) >= 0 && hSrcOne.indexOf(SRC_TWO) < 0, 'conf=one');
+  var hSrcPlain = srcOf('pick_air_k72');
+  assert.ok(hSrcPlain.indexOf('class="pd-src pd-small">' + SRC_PLAIN) >= 0, 'それ以外の pick');
+  assert.ok(hSrcPlain.indexOf('覚え方：') < hSrcPlain.indexOf('pd-src'), '出どころは覚え方の下（plain）');
+  var hSrcAsk = memoUi.html(ctxWith({ items: oneItem(mapCard), phase: 'ask' }));
+  assert.ok(hSrcAsk.indexOf('pd-src') < 0, 'ask には出さない');
+
   // 文字の選択肢のクリックは文字列のまま渡る
   var calls2 = [];
   var l2 = {};

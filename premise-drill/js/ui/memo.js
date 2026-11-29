@@ -502,8 +502,20 @@ PD.ui.memo = (function () {
       if (card.map) out += mapHtml(card);
       else if (card.hand) out += handViewHtml(card);
       if (card.note) out += '<p class="pd-memo-mnemo pd-small">覚え方：' + esc(card.note) + '</p>';
+      out += '<p class="pd-src pd-small">' + esc(srcLine(card)) + '</p>';
     }
     return out;
+  }
+
+  /** 答え合わせの最後に出す「出どころ」の1行 */
+  function srcLine(card) {
+    if (card.map) return '出どころ：ソルバーの解を4段階に丸めたレンジから計算。全体の頻度と照合済みです。';
+    if (card.hand) {
+      return card.conf === 'two'
+        ? '確かさ：2つのソルバーで同じ答えです。'
+        : '確かさ：1つのソルバーで確認した答えです。境目のハンドは、ソルバーによって変わることがあります。';
+    }
+    return '出どころ：同梱レンジから計算した値です。';
   }
 
   /** 下の固定部分：4択（2×2）。答えた後も選択肢はその場に残して正誤を示す */
