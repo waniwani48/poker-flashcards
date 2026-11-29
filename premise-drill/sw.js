@@ -4,13 +4,13 @@
  * 外部（Google Fonts・GTO Wizard・Anthropic API）は触らない＝ネットワーク直通。
  * CACHE 名を上げると旧キャッシュは activate で消える。index.html の ?v= と合わせて更新する。
  */
-var V = '32';
+var V = '33';
 var CACHE = 'pd-v' + V;
 var CORE = [
   './', './index.html', './manifest.webmanifest',
   './css/tokens.css', './css/app.css', './css/ui-home.css', './css/ui-drill.css', './css/ui-truth.css', './css/ui-map.css', './css/ui-settings.css', './css/ui-guide.css', './css/ui-memo.css', './css/ui-est.css', './css/ui-notes.css',
-  './js/util.js', './js/cards.js', './js/range-data.js', './js/range.js', './js/generator.js', './js/sheet.js', './js/wizard.js', './js/gaps.js', './js/localjudge.js', './js/store.js', './js/judge.js', './js/handmap.js', './js/memo.js', './js/est.js', './js/solved.js',
-  './js/notes.enc.js', './js/notes.js', './js/ranges.enc.js', './js/ranges-x.js', './js/ui/memo.js', './js/ui/est.js', './js/ui/guide.js', './js/ui/home.js', './js/ui/drill.js', './js/ui/truth.js', './js/ui/map.js', './js/ui/settings.js', './js/app.js',
+  './js/util.js', './js/cards.js', './js/range-data.js', './js/range.js', './js/generator.js', './js/sheet.js', './js/wizard.js', './js/gaps.js', './js/localjudge.js', './js/store.js', './js/judge.js', './js/handmap.js', './js/memo.js', './js/flags.js', './js/est.js', './js/solved.js',
+  './js/notes.enc.js', './js/notes.js', './js/ranges.enc.js', './js/ranges-x.js', './js/bias.enc.js', './js/bias-x.js', './js/ui/memo.js', './js/ui/est.js', './js/ui/guide.js', './js/ui/home.js', './js/ui/drill.js', './js/ui/truth.js', './js/ui/map.js', './js/ui/settings.js', './js/app.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-192.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'
 ];
 

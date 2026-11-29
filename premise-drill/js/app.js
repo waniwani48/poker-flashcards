@@ -116,6 +116,7 @@ PD.app = (function () {
     memoNext: function () { return PD.app.memoNext(); },
     memoPick: function (v) { return PD.app.memoPick(v); },
     memoFinish: function () { return PD.app.memoFinish(); },
+    flagHold: function () { return PD.app.flagHold(); },   // 「調べたら違った」を押したとき（自動で次へ進むタイマーを止める）
     est: null,           // 見積もり練習の { phase:'setup'|'ask'|'reveal'|'done', mode:'count'|'rank', sel, items, idx, results, shownAt, result }（mode＝内訳当て／フォールド判断。判断は 'rank' の名前のまま記録に残る）
     estOpen: function (mode) { return PD.app.estOpen(mode); },
     estSelect: function (sel) { return PD.app.estSelect(sel); },
@@ -364,12 +365,28 @@ PD.app = (function () {
     }).catch(function () { /* 何も出さない */ });
   }
 
+  /** 偏りカード（PD.biasX）を保存済みの鍵で取り込む。成功したら home（と暗記の開始前）を描き直す。出題中は描き直さない */
+  function restoreBias() {
+    var x = PD.biasX;
+    if (!x || typeof x.available !== 'function' || !x.available() || typeof x.restore !== 'function') return;
+    var p;
+    try { p = x.restore(); } catch (e) { return; }
+    if (!p || typeof p.then !== 'function') return;
+    p.then(function (ok) {
+      if (!ok) return;
+      var v = ctx.view;
+      var idle = !ctx.memo || !Array.isArray(ctx.memo.items) || !ctx.memo.items.length;
+      if (v === 'home' || (v === 'memo' && idle)) go(v);
+    }).catch(function () { /* 何も出さない */ });
+  }
+
   function init() {
     reload();
     clearDrill();
     bindNav();
     restoreNotes();
     restoreRanges();
+    restoreBias();
     loadSolved();
     var seen = !!(ctx.state && ctx.state.settings && ctx.state.settings.guideSeenAt);
     var hasLog = Array.isArray(ctx.log) && ctx.log.length > 0;
@@ -649,6 +666,9 @@ PD.app = (function () {
     if (memoTimer !== null && typeof clearTimeout === 'function') clearTimeout(memoTimer);
     memoTimer = null;
   }
+
+  /** 「調べたら違った」を押したら、自動で次へ進むのを止める（メモを書く間に画面が変わらないように）。「次へ」は押せる */
+  function flagHold() { clearMemoTimer(); }
 
   function memoCurrentItem() {
     var m = ctx.memo;
@@ -1091,6 +1111,7 @@ PD.app = (function () {
     memoGrade: memoGrade,
     memoNext: memoNext,
     memoPick: memoPick,
+    flagHold: flagHold,
     pref: pref,
     memoFinish: memoFinish,
     estOpen: estOpen,

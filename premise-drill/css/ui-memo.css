@@ -183,6 +183,34 @@
   line-height: 1.6;
 }
 
+/* 調べたら違った（答え合わせの一番下。小さな文字ボタン→「記録しました」＋メモ欄） */
+.pd-flag {
+  margin: var(--gap-1) 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.pd-flag-btn {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--mute);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.pd-flag-done {
+  color: var(--mute);
+}
+
+.pd-flag-note {
+  width: 100%;
+  min-height: 44px;
+}
+
 /* ---------- pick：1問1数字をタップで答える ---------- */
 .pd-memo-sit {
   display: flex;

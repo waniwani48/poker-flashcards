@@ -518,6 +518,10 @@ PD.ui.guide = (function () {
         var rx = PD.rangesX;
         var q = (rx && typeof rx.restore === 'function') ? Promise.resolve().then(function () { return rx.restore(); }).catch(function () { return false; }) : Promise.resolve(false);
         return q.then(function () {
+          // 偏りカードも同じ鍵で開く（失敗しても解錠は有効）
+          var bx = PD.biasX;
+          return (bx && typeof bx.restore === 'function') ? Promise.resolve().then(function () { return bx.restore(); }).catch(function () { return false; }) : false;
+        }).then(function () {
           if (typeof ctx.go === 'function') ctx.go('guide');
           return true;
         });
@@ -553,6 +557,7 @@ PD.ui.guide = (function () {
       } else if (act === 'notes-lock') {
         if (PD.notes && typeof PD.notes.lock === 'function') PD.notes.lock();
         if (PD.rangesX && typeof PD.rangesX.unload === 'function') PD.rangesX.unload();
+        if (PD.biasX && typeof PD.biasX.unload === 'function') PD.biasX.unload();
         if (typeof ctx.go === 'function') ctx.go('guide');
       } else if (act === 'guide-back') {
         if (typeof ctx.go === 'function') ctx.go('guide');

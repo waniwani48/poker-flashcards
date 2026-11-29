@@ -13,6 +13,7 @@ PD.ui = PD.ui || {};
 if (typeof require === 'function') {
   if (!PD.util) { try { require('../util'); } catch (e) { /* esc は内蔵で代替 */ } }
   if (!PD.est) { try { require('../est'); } catch (e) { /* 無ければ空の画面 */ } }
+  if (!PD.flags) { try { require('../flags'); } catch (e) { /* 無ければ「調べたら違った」を出さない */ } }
 }
 
 PD.ui.est = (function () {
@@ -293,6 +294,43 @@ PD.ui.est = (function () {
     }
   }
 
+  var SOLVED_KIND_LABEL = { D: '判断', N: '全体の量', P: '区分の割合' };
+
+  /**
+   * 「調べたら違った」の記録になる { kind, ref, shown }。
+   * フォールド判断の ref は、画面に出したスート入れ替え後ではなく元のボードとハンド（調べ直すときに元データと照らせるように）
+   */
+  function flagEntry(item) {
+    if (!item) return null;
+    var F = PD.flags;
+    var suit = F && typeof F.suitText === 'function' ? F.suitText : function (x) { return x; };
+    if (!isSolved(item)) {
+      return {
+        kind: 'est',
+        ref: [sitLabel(item.sit), suit(item.board), item.q].join('｜'),
+        shown: item.shown + '%'
+      };
+    }
+    var S = solvedApi();
+    var parts = [sitLabel(item.sit), suit(item.board) + '（元の並び）'];
+    if (item.type === 'D' && item.hero) parts.push(item.hero.hand);
+    parts.push(item.size + '% ベット');
+    parts.push((SOLVED_KIND_LABEL[item.type] || '') + (item.type === 'P' && S && S.CAT_LABEL ? '（' + S.CAT_LABEL[item.cat] + '）' : ''));
+    var shown;
+    if (item.type === 'D') shown = BTN_LABEL[item.answer] || String(item.answer);
+    else if (item.type === 'N') {
+      var t = S && S.totals(item.sit, item.board, item.size);
+      shown = pctText(t ? t.fold : item.value) + '%';
+    } else shown = pctText(item.value) + '%';
+    return { kind: 'solved', ref: parts.join('｜'), shown: shown };
+  }
+
+  function flagBox(item) {
+    var F = PD.flags;
+    var e = flagEntry(item);
+    return (F && typeof F.boxHtml === 'function' && e) ? F.boxHtml(e) : '';
+  }
+
   function revealBlock(item, res) {
     var api = estApi();
     var head;
@@ -303,13 +341,15 @@ PD.ui.est = (function () {
         '<p class="pd-est-expect">' + esc(solvedAnswerLine(item)) + '</p>' +
         solvedTableHtml(item) +
         solvedGridHtml(item) +
-        '<p class="pd-small pd-mute pd-est-note">' + esc(solvedSourceLine(item)) + '</p>';
+        '<p class="pd-small pd-mute pd-est-note">' + esc(solvedSourceLine(item)) + '</p>' +
+        flagBox(item);
     }
     var asked = item.cat === 'air' ? ['aHigh', 'kHigh', 'rest'] : [item.cat];
     return head +
       '<p class="pd-est-expect">実際の値：<span class="pd-mono pd-est-expect-n">' + item.shown + '%</span>' +
         '<span class="pd-small pd-mute">（' + esc(api.ASK_LABEL[item.cat]) + '）</span></p>' +
-      bandHtml(item, asked);
+      bandHtml(item, asked) +
+      flagBox(item);
   }
 
   function marksOf(m) {
@@ -426,6 +466,13 @@ PD.ui.est = (function () {
     ctx = ctx || {};
     rootEl.innerHTML = html(ctx);
     if (typeof rootEl.addEventListener !== 'function') return;
+    if (PD.flags && typeof PD.flags.attach === 'function') {
+      PD.flags.attach(rootEl, function () {
+        var m = ctx.est;
+        var item = m && m.phase === 'reveal' && m.items && m.items[m.idx];
+        return item ? flagEntry(item) : null;
+      }, ctx.flagHold);
+    }
     rootEl.addEventListener('click', function (ev) {
       var t = ev && ev.target;
       if (!t || typeof t.closest !== 'function') return;

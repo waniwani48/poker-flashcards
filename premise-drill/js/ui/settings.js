@@ -43,7 +43,7 @@ PD.ui.settings = (function () {
     { id: 1, label: '小数1桁' },
     { id: 2, label: '小数2桁' }
   ];
-  var CARDS = ['claude', 'range', 'wizard', 'extra', 'memo', 'practice', 'feedback', 'data', 'reset'];
+  var CARDS = ['claude', 'range', 'wizard', 'extra', 'memo', 'practice', 'feedback', 'flags', 'data', 'reset'];
   var FB_CLEAR_CONFIRM = '開発コメントを全部消します。コピー済みか確かめてください。\n本当に消しますか？';
   var RANGE_STATE_LABEL = { fold: 'フォールド', call: 'コール', '3bet': '3ベット', mix: '混合' };
   var RANGE_CLEAR_CONFIRM = 'レンジ表の自分の編集を消して、同梱の初期値に戻します。\n本当に戻しますか？';
@@ -56,6 +56,8 @@ PD.ui.settings = (function () {
     { id: 'pf', label: 'プリフロップの境界' },
     { id: 'board', label: 'ボード' }
   ];
+  var FLAGS_CLEAR_CONFIRM = '「調べたら違った」の記録を全部消します。コピー済みか確かめてください。\n本当に消しますか？';
+  var FLAGS_EMPTY = 'まだありません。答え合わせの画面の「調べたら違った」から記録できます。';
   var MEMO_RESET_CONFIRM = '暗記の記録（間隔を空けた復習の進み具合）を消します。デッキの有効・無効は残ります。\n本当に消しますか？';
   var DEFAULT_MAX_EXTRA = 2;
   var DEFAULT_LOG_CAP = 600;
@@ -370,6 +372,13 @@ PD.ui.settings = (function () {
   }
 
   // ---- 暗記レーン（デッキ4トグル・記録リセット） ----
+  /** デッキ一覧。あとから足したデッキ（偏りカード）も出るよう、PD.memo.DECKS を毎回読む */
+  function memoDeckList() {
+    var m = PD.memo;
+    if (m && Array.isArray(m.DECKS) && m.DECKS.length) return m.DECKS.map(function (d) { return { id: d.id, label: d.label }; });
+    return MEMO_DECKS;
+  }
+
   function memoDecksOf() {
     var m = PD.memo;
     if (!has(m, 'loadState')) return { alpha: true, eqgap: true, pf: true, board: true };
@@ -379,8 +388,9 @@ PD.ui.settings = (function () {
   function cardMemo(ctx) {
     var decks = memoDecksOf();
     var i, items = '';
-    for (i = 0; i < MEMO_DECKS.length; i++) {
-      var d = MEMO_DECKS[i];
+    var deckList = memoDeckList();
+    for (i = 0; i < deckList.length; i++) {
+      var d = deckList[i];
       var on = d.id === 'anchor' ? decks.anchor === true : decks[d.id] !== false;
       items += (
         '<li class="pd-settings-memo-item">' +
@@ -530,6 +540,42 @@ PD.ui.settings = (function () {
     '</section>';
   }
 
+  // ---- 「調べたら違った」の記録（答え合わせの画面から1タップで残したもの。開発側が直す材料にする）----
+  function flagsApi() { return PD.flags && typeof PD.flags.list === 'function' ? PD.flags : null; }
+
+  function cardFlags(ctx) {
+    var F = flagsApi();
+    var list = F ? F.list() : [];
+    var items = list.map(function (e) {
+      var kindLabel = (F.KINDS && F.KINDS[e.kind]) || e.kind;
+      return '<li class="pd-settings-flag-item" data-at="' + esc(e.at) + '">' +
+        '<span class="pd-settings-flag-main">' +
+          '<span class="pd-small pd-mute">' + esc(String(e.at).slice(0, 16).replace('T', ' ')) + '／' + esc(kindLabel) + '</span>' +
+          '<span class="pd-settings-flag-ref">' + esc(e.ref) + '</span>' +
+          '<span class="pd-small">アプリの答え：<span class="pd-mono">' + esc(e.shown) + '</span></span>' +
+          (e.note ? '<span class="pd-small pd-settings-flag-note">メモ：' + esc(e.note) + '</span>' : '') +
+        '</span>' +
+        '<button type="button" class="pd-btn pd-btn-ghost pd-settings-flag-del" data-act="flag-del" data-at="' + esc(e.at) + '" aria-label="この記録を消す">消す</button>' +
+      '</li>';
+    }).join('');
+    return '<section class="pd-card pd-settings-card" data-card="flags">' +
+      kicker('違った記録') +
+      '<div class="pd-settings-h"><h2>違った記録</h2><span class="pd-settings-status"><b data-role="flags-count">' + list.length + '</b> 件</span></div>' +
+      '<p class="pd-small pd-mute">答え合わせの画面で「調べたら違った」を押した問題です。「全部コピー」を押して Claude のチャットに貼ると、直す材料になります。</p>' +
+      (items
+        ? '<ul class="pd-settings-flag-list">' + items + '</ul>'
+        : '<p class="pd-settings-empty pd-small pd-mute">' + FLAGS_EMPTY + '</p>') +
+      '<div class="pd-settings-row">' +
+        '<button type="button" class="pd-btn pd-btn-truth" data-act="flags-copy"' + (items ? '' : ' disabled') + '>全部コピー</button>' +
+        '<button type="button" class="pd-btn pd-btn-ghost" data-act="flags-clear"' + (items ? '' : ' disabled') + '>全部消す</button>' +
+      '</div>' +
+      '<div class="pd-settings-flags-box" data-role="flags-box" hidden>' +
+        '<p class="pd-small pd-mute">コピーできませんでした。下のテキストを選んで、手でコピーしてください。</p>' +
+        '<textarea class="pd-input pd-settings-flags-out" data-role="flags-out" rows="6" readonly aria-label="違った記録のテキスト"></textarea>' +
+      '</div>' +
+    '</section>';
+  }
+
   // ---- リセット ----
   function cardReset() {
     return '<section class="pd-card pd-settings-card" data-card="reset">' +
@@ -549,6 +595,7 @@ PD.ui.settings = (function () {
       case 'memo': return cardMemo(ctx);
       case 'practice': return cardPractice(ctx);
       case 'feedback': return cardFeedback(ctx);
+      case 'flags': return cardFlags(ctx);
       case 'data': return cardData(ctx);
       case 'reset': return cardReset(ctx);
       default: return '';
@@ -656,7 +703,8 @@ PD.ui.settings = (function () {
     if (!has(m, 'loadState') || !has(m, 'saveState')) return result(false, '暗記の機能が見つかりません。ページを開き直してください。');
     var id = val && val.id;
     var known = false;
-    for (var i = 0; i < MEMO_DECKS.length; i++) if (MEMO_DECKS[i].id === id) known = true;
+    var deckList = memoDeckList();
+    for (var i = 0; i < deckList.length; i++) if (deckList[i].id === id) known = true;
     if (!known) return result(false, 'この暗記デッキは見つかりません。');
     var state = m.loadState();
     if (!state.decks || typeof state.decks !== 'object') state.decks = {};
@@ -989,6 +1037,36 @@ PD.ui.settings = (function () {
         var std = store();
         if (std && typeof std.removeFeedback === 'function') std.removeFeedback(target.getAttribute('data-id'));
         applyCards(el, ctx, ['feedback']);
+        return;
+      }
+      case 'flags-copy': {
+        var F = flagsApi();
+        var ftext = F ? F.toText() : '';
+        if (!ftext) { toast(ctx, '記録がありません。'); return; }
+        var fbox = q(el, '[data-role="flags-box"]');
+        var fout = q(el, '[data-role="flags-out"]');
+        if (fout) fout.value = ftext;
+        copyText(ftext, null).then(function (ok) {
+          if (ok) { if (fbox) fbox.hidden = true; toast(ctx, 'コピーしました。Claude のチャットに貼ってください。'); return; }
+          if (fbox) fbox.hidden = false;
+          if (fout && typeof fout.focus === 'function') { try { fout.focus(); fout.select(); } catch (e) { /* 選べなくても表示はされる */ } }
+          toast(ctx, 'コピーできませんでした。テキストを選んでコピーしてください。');
+        });
+        return;
+      }
+      case 'flag-del': {
+        var F2 = flagsApi();
+        if (F2) F2.remove(target.getAttribute('data-at'));
+        applyCards(el, ctx, ['flags']);
+        return;
+      }
+      case 'flags-clear': {
+        var okg = (typeof root.confirm === 'function') ? root.confirm(FLAGS_CLEAR_CONFIRM) : false;
+        if (!okg) return;
+        var F3 = flagsApi();
+        if (F3) F3.clear();
+        applyCards(el, ctx, ['flags']);
+        toast(ctx, '違った記録を消しました。');
         return;
       }
       case 'fb-clear': {

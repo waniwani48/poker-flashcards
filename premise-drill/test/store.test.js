@@ -511,6 +511,10 @@ module.exports = {
     if (globalThis.PD && globalThis.PD.est && typeof globalThis.PD.est.KEY === 'string') {
       expectedKeys.push(globalThis.PD.est.KEY);
     }
+    // PD.flags（「調べたら違った」の記録）も同様：読み込まれていれば exportJSON/importJSON が pd_flags_v1 に触る
+    if (globalThis.PD && globalThis.PD.flags && typeof globalThis.PD.flags.KEY === 'string') {
+      expectedKeys.push(globalThis.PD.flags.KEY);
+    }
     expectedKeys.sort();
     assert.deepStrictEqual(touched, expectedKeys, '触ったキー: ' + touched.join(','));
     for (i = 0; i < OWN_KEYS.length; i++) {

@@ -15,6 +15,7 @@ PD.ui = PD.ui || {};
 if (typeof require === 'function') {
   if (!PD.util) { try { require('../util'); } catch (e) { /* 無くても esc は内蔵で代替 */ } }
   if (!PD.memo) { try { require('../memo'); } catch (e) { /* 無ければ補助照合・Wizard リンクを省く */ } }
+  if (!PD.flags) { try { require('../flags'); } catch (e) { /* 無ければ「調べたら違った」を出さない */ } }
   if (!PD.cards) { try { require('../cards'); } catch (e) { /* 無ければ checkBoard への注入を省く */ } }
 }
 
@@ -22,6 +23,15 @@ PD.ui.memo = (function () {
   'use strict';
 
   var DECK_LABEL = { pick: 'レンジ内訳（タップ）', hands: '残るハンド（タップ）', alpha: '必要フォールド%（α）', anchor: 'レンジ内訳（まとめて・テスト）', pf: 'プリフロップの境界', eqgap: 'EQ差', board: 'ボード' };
+  /** デッキ名。あとから足したデッキ（偏りカード）は PD.memo.DECKS から引く */
+  function deckLabel(id) {
+    if (DECK_LABEL[id]) return DECK_LABEL[id];
+    var api = PD.memo;
+    var ds = api && api.DECKS;
+    if (Array.isArray(ds)) for (var i = 0; i < ds.length; i++) if (ds[i].id === id) return ds[i].label;
+    return id || '';
+  }
+
   var CLS_ORDER_FALLBACK = ['dry_high', 'bw_sd', 'mid', 'low', 'paired', 'mono', 'trips'];
   var CLS_LABEL_FALLBACK = {
     dry_high: 'ドライ・ハイ', bw_sd: 'ブロードウェイSD', mid: 'ミドル', low: 'ロー',
@@ -401,7 +411,7 @@ PD.ui.memo = (function () {
 
   function questionHeadHtml(card) {
     return (
-      '<p class="pd-memo-deck pd-small pd-mute">' + esc(DECK_LABEL[card.deck] || card.deck || '') + '</p>' +
+      '<p class="pd-memo-deck pd-small pd-mute">' + esc(deckLabel(card.deck)) + '</p>' +
       '<h2 class="pd-memo-question">' + esc(card.q) + '</h2>' +
       (card.hint ? '<p class="pd-memo-hint pd-small">' + esc(card.hint) + '</p>' : '')
     );
@@ -503,12 +513,30 @@ PD.ui.memo = (function () {
       else if (card.hand) out += handViewHtml(card);
       if (card.note) out += '<p class="pd-memo-mnemo pd-small">覚え方：' + esc(card.note) + '</p>';
       out += '<p class="pd-src pd-small">' + esc(srcLine(card)) + '</p>';
+      out += flagBox(card);
     }
     return out;
   }
 
+  /** 「調べたら違った」の記録になる { kind, ref, shown }。ref は「場面｜問い」の1行、shown はアプリが正解として出した値 */
+  function flagEntry(card) {
+    if (!card) return null;
+    return {
+      kind: 'memo',
+      ref: [str(card.sit), str(card.q)].filter(function (x) { return !!x; }).join('｜'),
+      shown: typeof card.a === 'number' ? card.a + '%' : str(card.a)
+    };
+  }
+
+  function flagBox(card) {
+    var f = PD.flags;
+    var e = flagEntry(card);
+    return (f && typeof f.boxHtml === 'function' && e && e.ref) ? f.boxHtml(e) : '';
+  }
+
   /** 答え合わせの最後に出す「出どころ」の1行 */
   function srcLine(card) {
+    if (card.deck === 'bias') return '出どころ：講座のノート（講師の発言と、画面に出ていた数字）です。';
     if (card.map) return '出どころ：ソルバーの解を4段階に丸めたレンジから計算。全体の頻度と照合済みです。';
     if (card.hand) {
       return card.conf === 'two'
@@ -795,6 +823,13 @@ PD.ui.memo = (function () {
     if (!rootEl) return;
     ctx = ctx || {};
     rootEl.innerHTML = html(ctx);
+    // 「調べたら違った」は bind より先に結ぶ（クリックは data-act="flag" だけを見て、出題の進行には触れない）
+    if (PD.flags && typeof PD.flags.attach === 'function') {
+      PD.flags.attach(rootEl, function () {
+        var it = ctx.memo && currentItem(ctx.memo);
+        return (it && kindOf(it) === 'pick') ? flagEntry(it.card) : null;
+      }, ctx.flagHold);
+    }
     bind(rootEl, ctx);
   }
 

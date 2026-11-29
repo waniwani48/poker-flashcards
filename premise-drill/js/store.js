@@ -289,6 +289,10 @@ PD.store = (function () {
     }
     var fb = loadFeedback();
     if (fb.length) out.feedback = fb;
+    var flags = root.PD && root.PD.flags;
+    if (flags && typeof flags.exportState === 'function') {
+      try { var fl = flags.exportState(); if (fl.length) out.flags = fl; } catch (e) { /* 「調べたら違った」の記録が読めなければ省く */ }
+    }
     return JSON.stringify(out);
   }
 
@@ -527,6 +531,10 @@ PD.store = (function () {
     var guide = root.PD && root.PD.ui && root.PD.ui.guide;
     if (guide && typeof guide.importState === 'function' && isObj(data) && isObj(data.read)) {
       try { guide.importState(data.read); } catch (e) { /* 既読の取り込み失敗も本体は成功扱い */ }
+    }
+    var flags = root.PD && root.PD.flags;
+    if (flags && typeof flags.importState === 'function' && isObj(data) && Array.isArray(data.flags)) {
+      try { flags.importState(data.flags); } catch (e) { /* 失敗しても本体のインポートは成功扱い */ }
     }
     var msg = added + '件を追加しました。' + skipped + '件は重複のため入れませんでした。';
     if (r.trimmed) msg += '（上限を超えたため、古い' + r.trimmed + '件を間引きました）';

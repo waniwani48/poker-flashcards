@@ -457,6 +457,46 @@
   padding: 0;
 }
 
+/* ---- 違った記録 ---- */
+.pd-settings-flag-list {
+  list-style: none;
+  margin: 0 0 var(--gap-1);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pd-settings-flag-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+
+.pd-settings-flag-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+
+.pd-settings-flag-del {
+  flex: none;
+  min-height: 44px;
+  padding: 0 10px;
+}
+
+.pd-settings-flags-out {
+  width: 100%;
+  font-size: 13px;
+}
+
 .pd-settings-own {
   margin: 0;
   text-align: center;

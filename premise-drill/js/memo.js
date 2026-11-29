@@ -36,7 +36,9 @@ PD.memo = (function (cardsDep, wizardDep) {
   var NEW_PER_DAY = 4;
   /** デッキごとの新規上限の上書き（タップ式は1問3秒ほどなので10枚。ただし grp 単位で、超える手前で止める） */
   var NEW_PER_DAY_BY = { pick: 10, hands: 10 };
-  /** 今日の分で先頭に置くデッキ → 残りの順 */
+  /** タップ式（grp まるごと・日10枚まで・grp の昇順で出す）のデッキ。addDeck で足したデッキもここに入る */
+  var GRP_DECKS = { pick: true, hands: true };
+  /** 今日の分で先頭に置くデッキ → 残りの順（addDeck／removeDeck で増減する。この配列を直接持ち回らず、毎回読む） */
   var DECK_ORDER = ['pick', 'hands', 'alpha', 'anchor', 'eqgap', 'pf'];
   var BOARD_PER_DAY = 3;
 
@@ -371,7 +373,7 @@ PD.memo = (function (cardsDep, wizardDep) {
   function sanitizeDecks(d) {
     var base = defaultState().decks;
     if (!d || typeof d !== 'object') return base;
-    return {
+    var out = {
       pick: d.pick !== false,
       hands: d.hands !== false,
       alpha: d.alpha !== false,
@@ -380,6 +382,11 @@ PD.memo = (function (cardsDep, wizardDep) {
       pf: d.pf !== false,
       board: d.board !== false
     };
+    // あとから足すデッキ（今は外れていても、有効・無効の選びは残す。無ければ既定の ON）
+    Object.keys(d).forEach(function (k) {
+      if (!Object.prototype.hasOwnProperty.call(out, k) && typeof d[k] === 'boolean') out[k] = d[k];
+    });
+    return out;
   }
 
   function loadState() {
@@ -450,6 +457,60 @@ PD.memo = (function (cardsDep, wizardDep) {
     return state.daily;
   }
 
+  // ---------------------------------------------------------------- あとからデッキを足し引きする口
+
+  function indexOfDeck(id) {
+    for (var i = 0; i < DECKS.length; i++) if (DECKS[i].id === id) return i;
+    return -1;
+  }
+
+  /**
+   * デッキとカードを足す（暗号化して同梱する偏りカード用）。カードは kind:'pick'・deck:deck.id・extra:true で登録し、
+   * id が既にあれば足さない。タップ式と同じ「grp まるごと・1日10枚まで」。足したカードの数を返す。
+   * 並びは、デッキ一覧では「ボード」の前、今日の出題では最後。有効・無効は保存データの decks に任せる（無ければ ON）
+   */
+  function addDeck(deck, cards) {
+    if (!deck || typeof deck !== 'object' || !deck.id || !Array.isArray(cards)) return 0;
+    var id = String(deck.id);
+    if (indexOfDeck(id) < 0) {
+      var at = indexOfDeck('board');
+      var entry = { id: id, label: String(deck.label || id), extra: true };
+      if (at < 0) DECKS.push(entry); else DECKS.splice(at, 0, entry);
+    } else if (!DECKS[indexOfDeck(id)].extra) {
+      return 0; // 同梱のデッキは上書きしない
+    }
+    if (DECK_ORDER.indexOf(id) < 0) DECK_ORDER.push(id);
+    NEW_PER_DAY_BY[id] = 10;
+    GRP_DECKS[id] = true;
+    var added = 0;
+    cards.forEach(function (c) {
+      if (!c || !c.id || Object.prototype.hasOwnProperty.call(CARD_BY_ID, c.id)) return;
+      var card = clone(c);
+      card.kind = 'pick';
+      card.deck = id;
+      card.extra = true;
+      CARDS.push(card);
+      CARD_BY_ID[card.id] = card;
+      added++;
+    });
+    return added;
+  }
+
+  /** addDeck で足したデッキとそのカードだけを外す。学習記録（保存データ）には触らない。同梱のデッキは外せない */
+  function removeDeck(id) {
+    var at = indexOfDeck(id);
+    if (at < 0 || !DECKS[at].extra) return false;
+    DECKS.splice(at, 1);
+    var o = DECK_ORDER.indexOf(id);
+    if (o >= 0) DECK_ORDER.splice(o, 1);
+    delete NEW_PER_DAY_BY[id];
+    delete GRP_DECKS[id];
+    for (var i = CARDS.length - 1; i >= 0; i--) {
+      if (CARDS[i].deck === id && CARDS[i].extra) { delete CARD_BY_ID[CARDS[i].id]; CARDS.splice(i, 1); }
+    }
+    return true;
+  }
+
   // ---------------------------------------------------------------- 出題（todaySet）
 
   function pickBoards(n, rngFn) {
@@ -515,7 +576,7 @@ PD.memo = (function (cardsDep, wizardDep) {
   }
 
   function limitNew(deckId, neu) {
-    return (deckId === 'pick' || deckId === 'hands') ? takeNewByGrp(neu, newPerDay(deckId)) : neu.slice(0, newPerDay(deckId));
+    return GRP_DECKS[deckId] ? takeNewByGrp(neu, newPerDay(deckId)) : neu.slice(0, newPerDay(deckId));
   }
 
   /** grp の昇順、同じ grp 内は定義順（CARDS 上の位置） */
@@ -544,7 +605,7 @@ PD.memo = (function (cardsDep, wizardDep) {
       });
       neu = limitNew(deckId, neu);
       var picked = due.concat(neu);
-      if (deckId === 'pick' || deckId === 'hands') picked = sortByGrp(picked);
+      if (GRP_DECKS[deckId]) picked = sortByGrp(picked);
       picked.forEach(function (c) {
         out.push({ card: c, kind: c.kind });
       });
@@ -776,6 +837,8 @@ PD.memo = (function (cardsDep, wizardDep) {
     DECKS: DECKS,
     CARDS: CARDS,
     CARD_BY_ID: CARD_BY_ID,
+    addDeck: addDeck,
+    removeDeck: removeDeck,
 
     loadState: loadState,
     saveState: saveState,
