@@ -277,6 +277,14 @@ PD.store = (function () {
     if (range && typeof range.exportState === 'function') {
       try { out.range = range.exportState(); } catch (e) { /* レンジ表が読めなければ省く */ }
     }
+    var est = root.PD && root.PD.est;
+    if (est && typeof est.exportState === 'function') {
+      try { out.est = est.exportState(); } catch (e) { /* 見積もりの記録が読めなければ省く */ }
+    }
+    var guide = root.PD && root.PD.ui && root.PD.ui.guide;
+    if (guide && typeof guide.exportState === 'function') {
+      try { out.read = guide.exportState(); } catch (e) { /* 既読の記録が読めなければ省く */ }
+    }
     var fb = loadFeedback();
     if (fb.length) out.feedback = fb;
     return JSON.stringify(out);
@@ -510,6 +518,14 @@ PD.store = (function () {
         if (rr && rr.ok && rr.range && typeof range.save === 'function') range.save(rr.range);
       } catch (e) { /* レンジ表の取り込み失敗も本体は成功扱い */ }
     }
+    var est = root.PD && root.PD.est;
+    if (est && typeof est.importState === 'function' && isObj(data) && isObj(data.est)) {
+      try { est.importState(data.est); } catch (e) { /* 見積もりの取り込み失敗も本体は成功扱い */ }
+    }
+    var guide = root.PD && root.PD.ui && root.PD.ui.guide;
+    if (guide && typeof guide.importState === 'function' && isObj(data) && isObj(data.read)) {
+      try { guide.importState(data.read); } catch (e) { /* 既読の取り込み失敗も本体は成功扱い */ }
+    }
     var msg = added + '件を追加、' + skipped + '件は重複のためスキップ';
     if (r.trimmed) msg += '（上限超過で古い' + r.trimmed + '件を間引き）';
     return { ok: true, added: added, skipped: skipped, msg: msg };
@@ -526,6 +542,10 @@ PD.store = (function () {
     removeItem(KEYS.model);
     var memo = root.PD && root.PD.memo;
     if (memo && typeof memo.KEY === 'string') removeItem(memo.KEY);
+    var est = root.PD && root.PD.est;
+    if (est && typeof est.KEY === 'string') removeItem(est.KEY);
+    var guide = root.PD && root.PD.ui && root.PD.ui.guide;
+    if (guide && typeof guide.clearRead === 'function') guide.clearRead();
   }
 
   function getApiKey() {

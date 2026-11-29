@@ -628,6 +628,7 @@ PD.gen = (function () {
     spotFromManual: spotFromManual,
     parseShorthand: parseShorthand,
     familyOf: familyOf,
+    sampleBoard: sampleBoard,
     nextSpot: nextSpot
   };
 })();

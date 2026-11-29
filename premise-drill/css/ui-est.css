@@ -1,0 +1,322 @@
+/* premise-drill: ui-est。見積もり練習の固有スタイル（.pd-est-* 接頭辞）。
+   トークンのみ使用。帯の色は tokens.css の --est-*（白文字 4.5:1 以上）。
+   下部固定バー（.pd-bar）・カード面（.pd-drill-cardface）は既存をそのまま使う。
+   375px 幅で横にはみ出さない：グリッドは minmax(0, 1fr)、長い文は折り返す。 */
+
+.pd-est {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-2);
+  min-width: 0;
+}
+
+.pd-est-progress {
+  margin: 0;
+  text-align: right;
+}
+
+.pd-est-title {
+  margin: 0 0 var(--gap-1);
+  font-size: 22px;
+}
+
+.pd-est-sublabel {
+  margin: var(--gap-2) 0 6px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.pd-est-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pd-est-group + .pd-est-group {
+  margin-top: var(--gap-2);
+}
+
+.pd-est-chip {
+  min-height: 44px;
+  max-width: 100%;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.pd-est-how {
+  margin: var(--gap-2) 0 0;
+  line-height: 1.6;
+}
+
+.pd-est-bar > .pd-btn {
+  flex: 1 1 0;
+}
+
+/* ---------- 出題 ---------- */
+.pd-est-sit {
+  margin: 0 0 var(--gap-1);
+}
+
+.pd-est-sit-chip {
+  display: inline-block;
+  max-width: 100%;
+  padding: 4px 12px;
+  border: 1px solid var(--lamp-deep);
+  border-radius: 999px;
+  background: var(--lamp-tint);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.pd-est-boardrow {
+  margin: 0 0 var(--gap-1);
+}
+
+.pd-est-question {
+  margin: 0 0 var(--gap-1);
+  font-size: 20px;
+  line-height: 1.45;
+}
+
+.pd-est-note {
+  margin: 0 0 var(--gap-1);
+  line-height: 1.5;
+}
+
+/* ---------- 選択肢 ---------- */
+.pd-est-opts {
+  display: grid;
+  gap: var(--gap-1);
+  margin-top: var(--gap-1);
+}
+
+.pd-est-opts-num {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.pd-est-opts-cat {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pd-est-opt {
+  position: relative;
+  min-height: 56px;
+  padding: 0 8px;
+  border: 2px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pd-est-opt-num {
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pd-est-pct {
+  font-size: 13px;
+  margin-left: 1px;
+}
+
+.pd-est-opt-cat {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  font-size: 17px;
+  text-align: left;
+}
+
+.pd-est-opt:active:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.pd-est-opt:disabled {
+  cursor: default;
+}
+
+/* 0% の区分は押せない（見た目も薄く） */
+.pd-est-opt-cat:disabled:not([data-state]) {
+  opacity: 0.5;
+}
+
+.pd-est-opt-zero {
+  color: var(--mute);
+}
+
+.pd-est-opt[data-state="correct"] {
+  border-color: var(--settle);
+  background: var(--lamp-tint);
+  color: var(--settle);
+}
+
+.pd-est-opt[data-state="wrong"] {
+  border-color: var(--umber);
+  background: var(--umber-tint);
+  color: var(--umber);
+}
+
+/* 色だけに頼らない印（○／×） */
+.pd-est-opt-mark {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.pd-est-opt-cat .pd-est-opt-mark {
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+  font-size: 18px;
+}
+
+.pd-est-opt-cat .pd-est-opt-zero + .pd-est-opt-mark {
+  display: none;
+}
+
+/* ---------- 答え合わせ ---------- */
+.pd-est-verdict {
+  margin: var(--gap-2) 0 4px;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--settle);
+}
+
+.pd-est-verdict[data-ok="0"] {
+  color: var(--umber);
+}
+
+.pd-est-expect {
+  margin: 0 0 var(--gap-1);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.pd-est-expect-n {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.pd-est-bandwrap {
+  margin: var(--gap-1) 0 0;
+}
+
+.pd-est-bandwrap.has-line {
+  padding-top: 22px;
+}
+
+.pd-est-band {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 40px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+
+.pd-est-seg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  flex-basis: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+
+.pd-est-seg[data-cat="rest"], .pd-est-swatch[data-cat="rest"] { background: var(--est-rest); }
+.pd-est-seg[data-cat="kHigh"], .pd-est-swatch[data-cat="kHigh"] { background: var(--est-khigh); }
+.pd-est-seg[data-cat="aHigh"], .pd-est-swatch[data-cat="aHigh"] { background: var(--est-ahigh); }
+.pd-est-seg[data-cat="draw"], .pd-est-swatch[data-cat="draw"] { background: var(--est-draw); }
+.pd-est-seg[data-cat="pairPlus"], .pd-est-swatch[data-cat="pairPlus"] { background: var(--est-pair); }
+
+/* 答えに関わる区分：明るい内枠で示す（色の違いだけに頼らない） */
+.pd-est-seg[data-asked="1"] {
+  box-shadow: inset 0 0 0 3px var(--lamp);
+}
+
+/* 必要なフォールド量の線 */
+.pd-est-line {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 0;
+  border-left: 3px solid var(--ink);
+  pointer-events: none;
+}
+
+.pd-est-line-tag {
+  position: absolute;
+  top: -20px;
+  left: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.pd-est-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: var(--gap-1) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.pd-est-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pd-est-legend-item[data-asked="1"] {
+  font-weight: 700;
+}
+
+.pd-est-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+
+/* ---------- 終了 ---------- */
+.pd-est-score {
+  margin: 0 0 var(--gap-1);
+  font-size: 18px;
+}
+
+.pd-est-score-n {
+  font-size: 32px;
+  font-weight: 700;
+}
+
+.pd-est-cats {
+  list-style: none;
+  margin: var(--gap-1) 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pd-est-cat {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--gap-1);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}

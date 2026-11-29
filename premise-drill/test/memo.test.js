@@ -46,7 +46,8 @@ module.exports = {
     var d0 = memo.defaultState();
     assert.strictEqual(d0.version, 1);
     assert.deepStrictEqual(d0.cards, {});
-    assert.deepStrictEqual(d0.decks, { alpha: true, anchor: true, eqgap: true, pf: true, board: true });
+    assert.deepStrictEqual(d0.decks, { pick: true, alpha: true, anchor: false, eqgap: true, pf: true, board: true });
+    assert.deepStrictEqual(d0.migr, { v26: true });
     assert.strictEqual(d0.daily.done, 0);
     assert.strictEqual(d0.daily.finished, false);
 
@@ -58,31 +59,107 @@ module.exports = {
     assert.strictEqual(memo.BOARD_PER_DAY, 3);
     assert.strictEqual(memo.CARDS.filter(function (c) { return c.deck === 'alpha'; }).length, 4);
     assert.strictEqual(memo.CARDS.filter(function (c) { return c.deck === 'eqgap'; }).length, 2);
-    assert.strictEqual(memo.CARDS.filter(function (c) { return c.deck === 'anchor'; }).length, 4);
+    assert.strictEqual(memo.CARDS.filter(function (c) { return c.deck === 'anchor'; }).length, 12);
     assert.strictEqual(memo.CARDS.filter(function (c) { return c.deck === 'pf'; }).length, 8);
 
     // ---------------------------------------------------------------- todaySet（初日）
     var s1 = memo.defaultState();
     var rng = function () { return 0; };
     var set1 = memo.todaySet(s1, T0, rng);
-    var byDeck = { alpha: 0, anchor: 0, eqgap: 0, pf: 0, board: 0 };
+    var byDeck = { pick: 0, alpha: 0, anchor: 0, eqgap: 0, pf: 0, board: 0 };
     set1.forEach(function (item) { byDeck[item.card.deck]++; });
     assert.strictEqual(byDeck.alpha, 4, '初日 alpha は4枚全部');
-    assert.strictEqual(byDeck.anchor, 4, '初日 anchor は4枚全部');
+    assert.strictEqual(byDeck.pick, 8, '初日 pick は grp1+grp2 の8枚（grp3 を足すと12枚で10超）');
+    assert.strictEqual(byDeck.anchor, 0, 'anchor は既定 OFF');
     assert.strictEqual(byDeck.eqgap, 2, '初日 eqgap は2枚全部');
     assert.strictEqual(byDeck.pf, 4, '初日 pf は NEW_PER_DAY=4 枚まで');
     assert.strictEqual(byDeck.board, 3, 'board は常に3枚');
-    assert.strictEqual(set1.length, 17);
+    assert.strictEqual(set1.length, 21);
+    assert.strictEqual(set1[0].card.deck, 'pick', 'pick は先頭');
 
     // deck off なら除外
     var s1b = memo.defaultState();
     s1b.decks.pf = false;
-    s1b.decks.anchor = false;
     s1b.decks.board = false;
     var set1b = memo.todaySet(s1b, T0, rng);
     assert.ok(!set1b.some(function (item) { return item.card.deck === 'pf'; }), 'pf オフは除外');
     assert.ok(!set1b.some(function (item) { return item.card.deck === 'board'; }), 'board オフは除外');
-    assert.strictEqual(set1b.length, 6, 'alpha4+eqgap2のみ');
+    assert.strictEqual(set1b.length, 14, 'pick8+alpha4+eqgap2のみ');
+    var s1c = memo.defaultState();
+    s1c.decks.anchor = true;
+    assert.strictEqual(memo.todaySet(s1c, T0, rng).filter(function (i) { return i.card.deck === 'anchor'; }).length, 4, 'anchor を ON に戻せる');
+
+    // ---------------------------------------------------------------- pick（タップ式）
+    var picks = memo.CARDS.filter(function (c) { return c.deck === 'pick'; });
+    assert.strictEqual(picks.length, 32, 'pick は32枚');
+    var pickIds = {};
+    picks.forEach(function (c) {
+      assert.strictEqual(c.kind, 'pick');
+      assert.ok(/^pick_/.test(c.id) && !pickIds[c.id], c.id + ' は pick_ で始まり一意');
+      pickIds[c.id] = true;
+      assert.strictEqual(c.opts.length, 4, c.id + ' の opts は4つ');
+      assert.strictEqual(c.opts.filter(function (v, i) { return c.opts.indexOf(v) === i; }).length, 4, c.id + ' の opts に重複なし');
+      assert.ok(c.opts.indexOf(c.a) >= 0, c.id + ' の opts に a がある');
+      assert.ok(c.sit && c.sit.length > 0 && c.note && c.note.length > 0, c.id + ' に sit と note');
+    });
+    [1, 2, 3, 4].forEach(function (g) {
+      var gs = picks.filter(function (c) { return c.grp === g; });
+      assert.strictEqual(gs.length, 4, 'grp' + g + ' は4枚');
+      assert.deepStrictEqual(gs.map(function (c) { return c.a; }).sort(function (a, b) { return a - b; }),
+        gs[0].opts.slice().sort(function (a, b) { return a - b; }), 'grp' + g + ' の a の集合が opts と一致');
+    });
+    var ps = memo.todaySet(memo.defaultState(), T0, rng).filter(function (i) { return i.card.deck === 'pick'; });
+    assert.strictEqual(ps.length, 8, 'pick は grp 単位で10枚を超える手前まで（8枚）');
+    for (var pi = 1; pi < ps.length; pi++) assert.ok(ps[pi - 1].card.grp <= ps[pi].card.grp, 'grp 昇順');
+    assert.deepStrictEqual(ps.map(function (i) { return i.card.id; }), picks.slice(0, 8).map(function (c) { return c.id; }), '同じ grp 内は定義順');
+    // 期日の来た pick と新規が混ざっても grp 順
+    var ms = memo.defaultState();
+    ms.cards.pick_air_k72 = { box: 0, due: T0, reps: 1, lapses: 1, lastAt: null, note: '' };
+    var ps2 = memo.todaySet(ms, T0, rng).filter(function (i) { return i.card.deck === 'pick'; });
+    for (var pj = 1; pj < ps2.length; pj++) assert.ok(ps2[pj - 1].card.grp <= ps2[pj].card.grp, '混在でも grp 昇順');
+    assert.ok(ps2.some(function (i) { return i.card.id === 'pick_air_k72'; }), '期日の来た pick も出る');
+    // 翌日以降：grp1・2 を済ませた状態では grp3＋grp4（8枚）。grp5 を足すと12枚で超えるので止まる
+    var msG = memo.defaultState();
+    picks.filter(function (c) { return c.grp <= 2; }).forEach(function (c) {
+      msG.cards[c.id] = { box: 1, due: '2099-01-01', reps: 1, lapses: 0, lastAt: null, note: '' };
+    });
+    var psG = memo.todaySet(msG, T0, rng).filter(function (i) { return i.card.deck === 'pick'; });
+    assert.deepStrictEqual(psG.map(function (i) { return i.card.grp; }), [3, 3, 3, 3, 4, 4, 4, 4], 'grp を丸ごと足す（分けない）');
+    assert.strictEqual(memo.dueCount(memo.defaultState(), T0).newAvail, 8 + 4 + 2 + 4, 'newAvail に pick8（grp 単位）を数える');
+
+    // わからない：lapses 据え置き・翌日 due・ng を増やさない
+    var gu0 = memo.grade(memo.defaultState(), 'pick_hit_a', true, T0);
+    var gu1 = memo.gradeUnknown(gu0, 'pick_hit_a', '2026-10-12');
+    assert.strictEqual(gu1.cards.pick_hit_a.lapses, 0, 'lapses は増えない');
+    assert.strictEqual(gu1.cards.pick_hit_a.due, '2026-10-13', '翌日 due');
+    assert.strictEqual(gu1.cards.pick_hit_a.box, 0);
+    var gu2 = memo.gradeUnknown(memo.defaultState(), 'pick_hit_a', T0);
+    assert.strictEqual(gu2.daily.ng, 0, '当日の ng は増えない');
+    assert.strictEqual(gu2.cards.pick_hit_a.lapses, 0);
+    assert.strictEqual(gu2.cards.pick_hit_a.due, '2026-10-11');
+
+    // 移行：印の無い状態は anchor OFF・pick ON にして印を付け、2回目は上書きしない
+    install(makeStub({ pd_memo_v1: JSON.stringify({ version: 1, cards: {}, decks: { alpha: true, anchor: true, eqgap: true, pf: true, board: true } }) }));
+    var mg1 = memo.loadState();
+    assert.strictEqual(mg1.decks.anchor, false, '移行で anchor OFF');
+    assert.strictEqual(mg1.decks.pick, true, '移行で pick ON');
+    assert.deepStrictEqual(mg1.migr, { v26: true });
+    mg1.decks.anchor = true;
+    mg1.decks.pick = false;
+    memo.saveState(mg1);
+    var mg2 = memo.loadState();
+    assert.strictEqual(mg2.decks.anchor, true, '2回目は設定を上書きしない（anchor）');
+    assert.strictEqual(mg2.decks.pick, false, '2回目は設定を上書きしない（pick）');
+    assert.deepStrictEqual(memo.exportState().migr, { v26: true }, 'export が印を持つ');
+    // import：印付きはそのまま、印なし（旧バックアップ）は1回だけ移行
+    memo.importState({ version: 1, cards: {}, decks: { pick: false, anchor: true }, migr: { v26: true } });
+    var mg3 = memo.loadState();
+    assert.strictEqual(mg3.decks.pick, false);
+    assert.strictEqual(mg3.decks.anchor, true);
+    assert.deepStrictEqual(mg3.migr, { v26: true });
+    memo.importState({ version: 1, cards: {}, decks: { anchor: true } });
+    assert.strictEqual(memo.loadState().decks.anchor, false, '印の無い import は移行する');
+    install(makeStub());
 
     // ---------------------------------------------------------------- checkAnchor
     assert.strictEqual(memo.checkAnchor('anchor_base', '13 23 18 46').ok, true);
@@ -92,7 +169,24 @@ module.exports = {
     assert.strictEqual(memo.checkAnchor('anchor_except', '9 15').ok, true);
     assert.strictEqual(memo.checkAnchor('anchor_defend', '32 26 36').ok, true);
     assert.strictEqual(memo.checkAnchor('alpha_33', '30'), null, 'anchor 以外は null');
-    assert.strictEqual(memo.anchorSteps().length, 3);
+    assert.strictEqual(memo.anchorSteps().length, 4);
+    assert.strictEqual(memo.checkAnchor('anchor_hit', '18 14 8 4').ok, true);
+    assert.strictEqual(memo.checkAnchor('anchor_fd', '11 20 9').ok, true);
+    assert.strictEqual(memo.checkAnchor('anchor_sd', '0 10 30').ok, true);
+    assert.strictEqual(memo.checkAnchor('anchor_hi', '20 15').ok, true);
+    assert.strictEqual(memo.checkAnchor('anchor_air', '60 50 30 10').ok, true);
+    assert.strictEqual(memo.checkAnchor('anchor_3bp_bet', '20 40 15 25').ok, true);
+    assert.strictEqual(memo.checkAnchor('anchor_3bp_call', '30 35 25 10').ok, true);
+    assert.strictEqual(memo.checkAnchor('anchor_4bp_call', '25 15 20 40').ok, true);
+    ['anchor_3bp_bet', 'anchor_3bp_call', 'anchor_4bp_call', 'anchor_base'].forEach(function (id) {
+      var e = memo.checkAnchor(id, '').expect;
+      assert.strictEqual(e.reduce(function (a, b) { return a + b; }, 0), 100, id + ' は合計100');
+    });
+    memo.CARDS.forEach(function (c) {
+      if (c.deck === 'anchor' && c.kind === 'text') assert.ok(memo.checkAnchor(c.id, ''), c.id + ' に暗記値がある');
+    });
+    assert.ok(memo.anchorNote('anchor_hit').length > 0);
+    assert.strictEqual(memo.anchorNote('alpha_33'), '');
 
     // ---------------------------------------------------------------- grade
     var g0 = memo.defaultState();

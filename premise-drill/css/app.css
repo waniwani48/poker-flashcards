@@ -111,23 +111,67 @@ svg {
   white-space: nowrap;
 }
 
-.pd-nav {
+.pd-header-right {
   display: flex;
-  gap: 2px;
+  align-items: center;
+  gap: var(--gap-1);
   flex: none;
 }
 
-.pd-nav .pd-btn {
-  min-height: 36px;
-  padding: 0 7px;
-  font-size: 13px;
+.pd-streak {
   white-space: nowrap;
 }
 
-/* 390px 未満ではタイトルを少し縮めて1行に収める */
-@media (max-width: 389px) {
-  .pd-title { font-size: 16px; }
-  .pd-nav .pd-btn { padding: 0 5px; font-size: 12px; }
+/* ---------- 下タブ（練習／弱点／読む／設定）。練習の最中は data-tabs="off" で隠す ---------- */
+.pd-tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: none;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+
+body[data-tabs="on"] .pd-tabs {
+  display: block;
+}
+
+.pd-tabs-in {
+  display: flex;
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+.pd-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 56px;
+  padding: 0 4px;
+  border: 0;
+  border-top: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mute);
+  font-size: 14px;
+  font-weight: 600;
+  transition: color var(--dur);
+}
+
+.pd-tab[aria-current="page"] {
+  border-top-color: var(--lamp);
+  color: var(--ink);
+}
+
+/* タブバーが本文の最後を隠さない（バー 56px ＋ safe-area ＋ 余白） */
+body[data-tabs="on"] .pd-app {
+  padding-bottom: calc(56px + var(--gap-3) + env(safe-area-inset-bottom));
+}
+
+body[data-tabs="on"] .pd-toast {
+  bottom: calc(72px + env(safe-area-inset-bottom));
 }
 
 #pd-root {
@@ -437,7 +481,7 @@ select.pd-input {
 }
 
 /* ---------- 開発コメント（✎ オーバーレイ） ---------- */
-.pd-nav .pd-fb-open {
+.pd-header-right .pd-fb-open {
   min-width: 32px;
   padding: 0 6px;
   font-size: 16px;

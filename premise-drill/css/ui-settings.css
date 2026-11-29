@@ -448,3 +448,8 @@
   min-width: 32px;
   padding: 0;
 }
+
+.pd-settings-own {
+  margin: 0;
+  text-align: center;
+}

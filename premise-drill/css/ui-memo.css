@@ -165,3 +165,83 @@
 }
 
 .pd-memo-streak { margin: -4px 0 4px; }
+
+/* 覚え方（アンカーの数値カードで、答え合わせの後にだけ出す一言） */
+.pd-memo-mnemo {
+  margin: var(--gap-1) 0 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--lamp-deep);
+  border-radius: 0;
+  color: var(--ink);
+  line-height: 1.7;
+}
+
+/* ---------- pick：1問1数字をタップで答える ---------- */
+.pd-memo-sit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap-1);
+  margin: 0 0 var(--gap-1);
+}
+
+.pd-memo-sit-chip {
+  display: inline-block;
+  padding: 4px 12px;
+  border: 1px solid var(--lamp-deep);
+  border-radius: 999px;
+  background: var(--lamp-tint);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.pd-memo-opts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--gap-1);
+  margin-top: var(--gap-1);
+}
+
+.pd-memo-opt {
+  position: relative;
+  min-height: 56px;
+  padding: 0 4px;
+  border: 2px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 26px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.pd-memo-opt:active:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.pd-memo-opt:disabled {
+  cursor: default;
+}
+
+.pd-memo-opt[data-state="correct"] {
+  border-color: var(--settle);
+  background: var(--lamp-tint);
+  color: var(--settle);
+}
+
+.pd-memo-opt[data-state="wrong"] {
+  border-color: var(--umber);
+  background: var(--umber-tint);
+  color: var(--umber);
+}
+
+/* 色だけに頼らない印（○／×） */
+.pd-memo-opt-mark {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  font-size: 12px;
+  line-height: 1;
+}

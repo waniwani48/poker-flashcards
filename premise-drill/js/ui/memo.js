@@ -4,6 +4,7 @@
 // ctx.memo = { state, items, idx, phase:'ask'|'reveal'|'done', input, result } は app が所有。
 // view 遷移で保持、finishDay で破棄。
 // render は innerHTML を書き込み、input/change を ctx.memo.input へ退避（再描画で消えない）。
+// pick（タップ式）は ctx.memoPick(数 | null) を呼ぶ（null＝わからない）。判定・採点・自動で次へ進むタイマーは app 側。
 // data-act のクリックは ctx.memoAnswer(input) / ctx.memoGrade(ok) / ctx.memoNext() / ctx.memoFinish() を
 // 呼ぶだけ（app 側が実装。無ければ no-op）。Enter（数値・1行入力）で「答えを見る」と同じ動作。
 // PD.memo／PD.cards は任意依存（node では require、ブラウザでは読込順で解決済み）。
@@ -20,7 +21,7 @@ if (typeof require === 'function') {
 PD.ui.memo = (function () {
   'use strict';
 
-  var DECK_LABEL = { alpha: '必要fold%（α）', anchor: '3バケツ・アンカー', pf: 'PF境界', eqgap: 'EQ差', board: 'ボード' };
+  var DECK_LABEL = { pick: 'レンジ内訳（タップ）', alpha: '必要fold%（α）', anchor: 'レンジ内訳（まとめて・テスト）', pf: 'PF境界', eqgap: 'EQ差', board: 'ボード' };
   var CLS_ORDER_FALLBACK = ['dry_high', 'bw_sd', 'mid', 'low', 'paired', 'mono', 'trips'];
   var CLS_LABEL_FALLBACK = {
     dry_high: 'ドライ・ハイ', bw_sd: 'ブロードウェイSD', mid: 'ミドル', low: 'ロー',
@@ -356,6 +357,9 @@ PD.ui.memo = (function () {
       out += '<p class="pd-memo-expect-line">暗記値：<span class="pd-mono">' + esc(res.expect.join('／')) + '</span></p>';
       out += '<p class="pd-memo-verdict" data-ok="' + (res.ok ? '1' : '0') + '">' + (res.ok ? '○ 正解' : '× 不正解') + '</p>';
     }
+    var api = memoApi();
+    var note = (api && typeof api.anchorNote === 'function') ? api.anchorNote(cardId) : '';
+    if (note) out += '<p class="pd-memo-mnemo pd-small">覚え方：' + esc(note) + '</p>';
     return out;
   }
 
@@ -403,9 +407,67 @@ PD.ui.memo = (function () {
     );
   }
 
+  // ---- pick：1問1数字をタップで答える（押した瞬間に判定。答え合わせは app の memoPick が済ませる） --
+
+  function pickRes(m) {
+    var r = m && m.result;
+    return (r && typeof r === 'object' && 'pick' in r) ? r : null;
+  }
+
+  function pickHtml(m, item, revealed) {
+    var card = (item && item.card) || {};
+    var res = revealed ? pickRes(m) : null;
+    var opts = Array.isArray(card.opts) ? card.opts : [];
+    var btns = opts.map(function (v) {
+      var state = '';
+      var mark = '';
+      if (res) {
+        if (v === card.a) { state = 'correct'; mark = '<span class="pd-memo-opt-mark" aria-hidden="true">○</span>'; }
+        else if (!res.unknown && v === res.pick) { state = 'wrong'; mark = '<span class="pd-memo-opt-mark" aria-hidden="true">×</span>'; }
+      }
+      return (
+        '<button type="button" class="pd-memo-opt pd-mono" data-act="opt" data-v="' + esc(v) + '"' +
+          (state ? ' data-state="' + state + '"' : '') + (revealed ? ' disabled' : '') + '>' +
+          esc(v) + mark +
+        '</button>'
+      );
+    }).join('');
+    var out = (
+      '<p class="pd-memo-sit"><span class="pd-memo-sit-chip">' + esc(card.sit) + '</span>' +
+        (item && item.retry ? '<span class="pd-memo-retry pd-small pd-mute">もう一度</span>' : '') + '</p>' +
+      '<h2 class="pd-memo-question">' + esc(card.q) + '</h2>' +
+      '<div class="pd-memo-opts" role="group" aria-label="選択肢（%）">' + btns + '</div>'
+    );
+    if (res) {
+      if (res.unknown) {
+        out += '<p class="pd-memo-expect-line">答え：<span class="pd-mono">' + esc(card.a) + '%</span></p>';
+      } else {
+        out += '<p class="pd-memo-verdict" data-ok="' + (res.ok ? '1' : '0') + '">' + (res.ok ? '○ 正解' : '× 不正解') + '</p>';
+      }
+      if (card.note) out += '<p class="pd-memo-mnemo pd-small">覚え方：' + esc(card.note) + '</p>';
+    }
+    return out;
+  }
+
+  function pickScreen(m, item, revealed) {
+    var bar = revealed
+      ? '<button type="button" class="pd-btn pd-btn-primary" data-act="pick-next">次へ</button>'
+      : '<button type="button" class="pd-btn pd-btn-ghost" data-act="unknown">わからない</button>';
+    return (
+      '<div class="pd-memo pd-memo-' + (revealed ? 'reveal' : 'ask') + '" data-phase="' + (revealed ? 'reveal' : 'ask') + '">' +
+        progressHtml(m) +
+        '<section class="pd-card pd-memo-q" data-kind="pick">' +
+          pickHtml(m, item, revealed) +
+        '</section>' +
+      '</div>' +
+      '<div class="pd-bar pd-memo-bar">' + bar + '</div>'
+    );
+  }
+
   function askHtml(m, item) {
     var card = (item && item.card) || {};
     var kind = kindOf(item);
+    if (kind === 'pick') return pickScreen(m, item, false);
     var disabled = isEmptyInput(item, m);
     return (
       '<div class="pd-memo pd-memo-ask" data-phase="ask">' +
@@ -425,6 +487,7 @@ PD.ui.memo = (function () {
     var card = (item && item.card) || {};
     var cardId = card.id;
     var kind = kindOf(item);
+    if (kind === 'pick') return pickScreen(m, item, true);
     var auto = kind === 'board' ||
       (deckOf(item) === 'anchor' && kind !== 'lines') ||
       (deckOf(item) === 'pf' && kind === 'text' && !!pfResult(m, cardId));
@@ -564,10 +627,16 @@ PD.ui.memo = (function () {
     if (typeof fn === 'function') fn.apply(null, args || []);
   }
 
-  function onAct(ctx, act) {
+  function onAct(ctx, act, btn) {
     var m = ctx && ctx.memo;
     if (!m) return;
-    if (act === 'reveal') {
+    if (act === 'opt') {
+      callIf(ctx.memoPick, [Number(btn && btn.getAttribute('data-v'))]);
+    } else if (act === 'unknown') {
+      callIf(ctx.memoPick, [null]);
+    } else if (act === 'pick-next') {
+      callIf(ctx.memoNext, []);
+    } else if (act === 'reveal') {
       callIf(ctx.memoAnswer, [m.input]);
     } else if (act === 'ok' || act === 'ng') {
       callIf(ctx.memoGrade, [act === 'ok']);
@@ -610,7 +679,7 @@ PD.ui.memo = (function () {
       if (!a || (typeof el.contains === 'function' && !el.contains(a))) return;
       if (a.disabled || a.getAttribute('aria-disabled') === 'true') return;
       if (typeof ev.preventDefault === 'function') ev.preventDefault();
-      onAct(ctx, a.getAttribute('data-act'));
+      onAct(ctx, a.getAttribute('data-act'), a);
     });
   }
 

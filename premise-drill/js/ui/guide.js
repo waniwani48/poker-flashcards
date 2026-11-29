@@ -1,6 +1,8 @@
-// premise-drill: PD.ui.guide。「はじめに」＝このアプリの触り方（初回起動で自動表示、以後はホームから）。
-//   html(ctx) -> string  純粋（document を使わない）
-//   render(root, ctx)    流し込み＋結線（「最初の1問へ」は ctx.next、「暗記から」は ctx.memoStart）
+// premise-drill: PD.ui.guide。読むタブ＝「使い方」7項目＋「コラム」12本の一覧と、1本だけの詳細。
+//   html(ctx) -> string  純粋（document を使わない）。ctx.guideOpen が記事 id なら詳細、null なら一覧
+//   render(root, ctx)    流し込み＋結線（記事を開く＝ctx.guideOpenItem、一覧へ＝ctx.go('guide')、
+//                        「暗記から」＝ctx.memoStart、「最初の1問へ」＝ctx.next）
+//   既読は localStorage 'pd_read_v1'（{ v:1, read:{ id: ISO日時 } }）。開いた記事を app が markRead する
 // 他の UI モジュールは参照しない。記事名・著者名・ソルバー数値は書かない。
 var root = typeof window !== 'undefined' ? window : globalThis;
 var PD = root.PD = root.PD || {};
@@ -9,9 +11,13 @@ PD.ui = PD.ui || {};
 PD.ui.guide = (function () {
   'use strict';
 
-  function sec(title, body) {
-    return '<section class="pd-card pd-guide-sec"><h2>' + title + '</h2>' + body + '</section>';
+  var KEY = 'pd_read_v1';
+  var GROUP_LABEL = { howto: '使い方', column: 'コラム' };
+
+  function esc(s) {
+    return (PD.util && typeof PD.util.esc === 'function') ? PD.util.esc(s) : String(s == null ? '' : s);
   }
+  function p(text) { return '<p class="pd-guide-lead">' + text + '</p>'; }
   function ol(items) {
     return '<ol class="pd-guide-list">' + items.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>';
   }
@@ -19,175 +25,386 @@ PD.ui.guide = (function () {
     return '<ul class="pd-guide-list">' + items.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ul>';
   }
 
-  function html(ctx) {
-    var first = !!(ctx && ctx.guideFirst);
-    return '<div class="pd-guide">' +
-      '<p class="pd-guide-eyebrow pd-mono">はじめに</p>' +
-      '<h1 class="pd-guide-title">「この手は強い？」をやめて、<br>「自分のレンジの何番目？」で決める練習</h1>' +
-      '<p class="pd-guide-lead">相手のベットに直面した時、答えを見る前に5つの欄を<strong>上から順に</strong>埋める。' +
-      '欄を全部埋めるまで call／fold は押せない。答え（GTO Wizard の数字）は自分で見て入力する。' +
-      '外した時は「どう外したか」を5つの型から選ぶ。同じ型が2回出たら、次から欄が1つ増える。</p>' +
+  // ---------------------------------------------------------------- 既読の記録
 
-      sec('毎日の順番', ol([
-        '<strong>朝（通勤・スマホ）</strong>：ホームの「暗記」。期日が来た分だけ、思い出してタイプ → 答えを見る → ○× を自分で押す（ボードの問題だけ選択式で自動判定）。2〜10分。',
-        '<strong>夜</strong>：ホームの「出題」。前提票を1〜2スポット（時間無制限）。10〜15分。',
-        '<strong>打った日</strong>：実戦のハンドを同じ票で（準備中）。',
-        '<strong>日曜</strong>：弱点マップを開く。沈んだマスと増えた欄を見るだけでいい。'
-      ])) +
+  var mem = {};
 
-      sec('毎日できること（上限と目安）', ul([
-        '<strong>暗記</strong>：期日が来た札を全部＋新規はデッキごと1日4枚まで＋ボード問題が毎日3枚。目安 2〜10分。',
-        '<strong>出題（前提票）</strong>：何問でもできる。1問目は日替わりの<strong>「今日のボード」</strong>（その日は誰が開いても同じボード）。目安は1〜2スポット 10〜15分。',
-        '<strong>実戦の持ち込み</strong>：1日3ハンドまで（準備中）。',
-        '<strong>速度モード</strong>：通算20スポットで解放。',
-        '<strong>連続日数</strong>：上のどれか1つやれば続く。忙しい日は暗記だけでいい。'
-      ])) +
+  function lsGet() {
+    try {
+      var s = root.localStorage;
+      if (s && typeof s.getItem === 'function') return s.getItem(KEY);
+    } catch (e) { /* 触れない環境はメモリへ */ }
+    return Object.prototype.hasOwnProperty.call(mem, KEY) ? mem[KEY] : null;
+  }
+  function lsSet(text) {
+    try {
+      var s = root.localStorage;
+      if (s && typeof s.setItem === 'function') { s.setItem(KEY, text); return true; }
+    } catch (e) { return false; }
+    mem[KEY] = text;
+    return true;
+  }
+  function lsRemove() {
+    try {
+      var s = root.localStorage;
+      if (s && typeof s.removeItem === 'function') s.removeItem(KEY);
+    } catch (e) { /* 無視 */ }
+    delete mem[KEY];
+  }
 
-      sec('前提票の5欄（この順番が思考の順番）', ol([
+  function isObj(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }
+
+  function normalizeRead(obj) {
+    var rec = { v: 1, read: {} };
+    if (isObj(obj) && isObj(obj.read)) {
+      Object.keys(obj.read).forEach(function (k) {
+        if (typeof obj.read[k] === 'string') rec.read[k] = obj.read[k];
+      });
+    }
+    return rec;
+  }
+
+  function loadRead() {
+    var raw = lsGet();
+    if (raw === null) return normalizeRead(null);
+    try { return normalizeRead(JSON.parse(raw)); } catch (e) { return normalizeRead(null); }
+  }
+
+  /** 既読にする（初回の日時を残す）。記事 id 以外は無視 */
+  function markRead(id) {
+    if (!hasId(id)) return false;
+    var rec = loadRead();
+    if (!rec.read[id]) rec.read[id] = new Date().toISOString();
+    return lsSet(JSON.stringify(rec));
+  }
+
+  function exportState() { return loadRead(); }
+
+  /** バックアップの取り込み：既読の和集合（日時は早い方） */
+  function importState(obj) {
+    if (!isObj(obj)) return { ok: false };
+    var inc = normalizeRead(obj);
+    var cur = loadRead();
+    Object.keys(inc.read).forEach(function (k) {
+      if (!cur.read[k] || inc.read[k] < cur.read[k]) cur.read[k] = inc.read[k];
+    });
+    return { ok: lsSet(JSON.stringify(cur)) };
+  }
+
+  // ---------------------------------------------------------------- 記事（一覧の並び＝前へ／次への並び）
+
+  var ARTICLES = [
+    // ---- 使い方 ----
+    { id: 'order', group: 'howto', title: '毎日の順番', summary: '練習タブの主ボタンに沿って、暗記 → 見積もり → じっくり。', isNew: false, body: function () {
+      return (
+        '<h2 class="pd-guide-lead-title">「このハンドは強い？」をやめて、<br>「自分のレンジの何番目？」で決める練習</h2>' +
+        p('相手のベットに直面した時、答えを見る前に5つの欄を<strong>上から順に</strong>埋める。' +
+          '欄を全部埋めるまで call／fold は押せない。答え（GTO Wizard の数字）は自分で見て入力する。' +
+          '外した時は「どう外したか」を5つの型から選ぶ。同じ型が2回出たら、次から欄が1つ増える。') +
+        ol([
+          '練習タブの大きなボタンが、今日まだ終わっていない最初のメニューを始める。順番は<strong>暗記 → 見積もり → じっくり</strong>。',
+          '<strong>朝（通勤・スマホ）</strong>：「暗記」。期日が来た分だけ、思い出して答える → 答えを見る → ○× を自分で押す（ボードの問題とタップ式の問題は自動判定）。2〜10分。',
+          '<strong>すきま時間</strong>：「見積もり」。ランダムなボードで内訳を当てる。10問で約1分。',
+          '<strong>夜</strong>：「じっくり」。前提票を1〜2スポット（時間無制限）。10〜15分。',
+          '<strong>日曜</strong>：弱点タブを開く。沈んだマスと増えた欄を見るだけでいい。'
+        ])
+      );
+    } },
+    { id: 'daily', group: 'howto', title: '毎日できること', summary: '暗記・見積もり・じっくりの上限と目安。連続日数の数え方。', isNew: false, body: function () {
+      return ul([
+        '<strong>暗記</strong>：期日が来た札を全部＋新規はデッキごと1日4枚まで（タップ式のレンジ内訳だけ、同じ問いのまとまり（grp）ごとに10枚を超える手前まで。1問3秒ほど）＋ボード問題が毎日3枚。目安 2〜10分。',
+        '<strong>見積もり</strong>：ランダムなボードで、自レンジの内訳（ペア以上・ドロー・Aハイ…）を4択でタップ。1問5秒・10問。降りる側の場面では、必要なフォールド量の線がどの区分に落ちるかも当てる。主ボタンは前回選んだシチュエーションですぐ始まる。選び直したい時は、メニューの「見積もり」から。',
+        '<strong>じっくり（前提票）</strong>：何問でもできる。1問目は日替わりの<strong>「今日のボード」</strong>（その日は誰が開いても同じボード）。目安は1〜2スポット 10〜15分。',
+        '<strong>連続日数</strong>：画面右上の「連続 N 日」。上のどれか1つやれば続く（見積もりは10問終えたら）。忙しい日は暗記だけでいい。'
+      ]);
+    } },
+    { id: 'sheet', group: 'howto', title: '前提票の5欄', summary: 'この順番が、考える順番。', isNew: false, body: function () {
+      return ol([
         '<strong>サイズ → 必要 fold%</strong>：相手のベット額から、自レンジの何%を降りてよいか。',
         '<strong>自レンジの3バケツ</strong>：trash（Qハイ以下）／ハイカード／ペア以上 が何%ずつか。',
-        '<strong>trash の中でドローを持つ手</strong>：弱く見えて守る側に移る手（ガット・オープンエンド・バックドア）。これで純 air が縮む。',
-        '<strong>fold 組を弱い順に名指し</strong>：純 air を全部降ろして足りるか。足りなければ、次に弱い層から降ろす手を名指しで追加。',
+        '<strong>trash の中でドローを持つハンド</strong>：弱く見えて守る側に移るハンド（ガット・オープンエンド・バックドア）。これで純 air が縮む。',
+        '<strong>fold 組を弱い順に名指し</strong>：純 air を全部降ろして足りるか。足りなければ、次に弱い層から降ろすハンドを名指しで追加。',
         '<strong>自分のハンドはどこか</strong>：2枚で見る（キッカーにドローが付くか）→ fold 組の中／境界／上 → call か fold。'
-      ])) +
-
-      sec('答え合わせ（アプリ判定）', ul([
+      ]);
+    } },
+    { id: 'judge', group: 'howto', title: '答え合わせ', summary: 'アプリ判定の土台は、設定のレンジ表。', isNew: false, body: function () {
+      return ul([
         'コミットすると「アプリ判定」が①〜⑤の ○× と正解値を出す。土台は<strong>設定の「BB の守りレンジ表」</strong>（13×13）。①〜④は厳密、⑤だけ仮の序列からの予測。',
         'レンジ表が空だと判定は出ない。最初に一度、Wizard の BB 応答ノードを見ながら埋める（タップで フォールド→コール→3bet→混合）。',
         'Wizard は<strong>任意の検算</strong>。開くなら先にログインしておき、見た数字を「Wizard で見た数字を入れる」に入れると⑤の採点はそちらを優先する。'
-      ])) +
-
-      sec('自己採点と「型」', ul([
+      ]);
+    } },
+    { id: 'types', group: 'howto', title: '自己採点と型', summary: '過程が9点、答えが1点。外した時は型を1つ選ぶ。', isNew: false, body: function () {
+      return ul([
         '採点は過程が9点、答えが1点。<strong>ドロー付き trash を守ると言えたか</strong>が最大配点。',
-        '外した時は型を1つ選ぶ：<strong>レンジ状態</strong>（居ない手を数えた）／<strong>定石忘れ</strong>（暗記値を外した）／<strong>規則違い</strong>（条件の違う則を使った）／<strong>強さ順</strong>（役の強さで並べた）／<strong>中庸</strong>（極端が正解なのに真ん中に寄せた）。',
+        '外した時は型を1つ選ぶ：<strong>レンジ状態</strong>（居ないハンドを数えた）／<strong>定石忘れ</strong>（暗記値を外した）／<strong>規則違い</strong>（条件の違う則を使った）／<strong>強さ順</strong>（役の強さで並べた）／<strong>中庸</strong>（極端が正解なのに真ん中に寄せた）。',
         '同じ型が同じボード種類で2回出ると、次回からその型を潰す欄が票に増える。増えた欄は消さない。'
-      ])) +
-
-      sec('弱点マップの見方', ul([
+      ]);
+    } },
+    { id: 'map', group: 'howto', title: '弱点マップの見方', summary: '行はボード種類、列は5つの型。数字は出ない。', isNew: false, body: function () {
+      return ul([
         '行＝出題済みのボード種類、列＝5つの型。',
         '沈んだマス＝再発。「＋」＝欄が増えた。輪＝連続クリア（4回で沈みが消える）。',
         '数字は出ない。「どこが濁っていて、どこが晴れてきたか」だけ見る。'
-      ])) +
-
-      sec('コラム：アンカーの話（なぜ1セットで足りて、どこで壊れるか）', (
-        '<p class="pd-guide-lead">②で使うアンカーは丸暗記しなくていい。覚えるのは <strong>13</strong> ひとつと「形」だけ：' +
-        '<strong>13（ポケット）→＋5→18（Kハイ）→＋5→23（Aハイ）→てっぺんの倍＝46（trash）</strong>。' +
-        'trash がほぼ半分なのは、BB のコールレンジが「降りるには惜しい Q 以下のスーテッド」だらけだから。</p>' +
-        '<p class="pd-guide-lead"><strong>なぜ相手のポジションで変わらないのか。</strong>' +
-        'どの対面でも丸ごとコールに残る帯（ポケット 22〜99・A スーテッド・K スーテッド）が同じで、' +
-        '増減するのは「低スーテッドとオフスートの下限」という1本の線だけ。全バケツがほぼ比例して伸び縮みするので、割合は動かない。' +
-        'しかも現実の 6max は狭いポジションほど小さく開く（UTG 2.0bb）ので、「狭いから狭く守る」と「安いから広く守る」が打ち消し合う。' +
-        '唯一の例外が vs SB：99・TT が 3bet に抜けて、ポケットだけ 13→9 に落ちる。</p>' +
-        '<p class="pd-guide-lead"><strong>ただし、ポットが育つと壊れる</strong>（同じツリーの実測概算）：</p>' +
-        ul([
-          'SRP の BB コール：ポケット13／Aハイ23／Kハイ18／trash <strong>46</strong>',
-          '3bp の BTN コール側（凝縮）：ポケット<strong>28</strong>／Aハイ35／Kハイ25／trash <strong>12</strong> ＝「半分ゴミ」→「9割実弾」',
-          '3bp の BB 3bet 側（ポラー）：Aハイ<strong>38</strong>（AK・AQ＋A5s/A4s）／trash 26 は bluff 枠',
-          '4bp の BB コール側：ポケット<strong>26</strong>／Aハイ<strong>17</strong>（上位 Ax はジャムに抜ける）／スーコネ帯が37残る'
-        ]) +
-        '<p class="pd-guide-lead">含意：ポットが育つほどポケットが倍増し trash が消える＝<strong>「安い手で fold を払う」が物理的にできなくなる</strong>。' +
-        'だから capped 側は暗記値どおりでなく多めに降りる（暗記カードの「4bp は overfold」の正体）。' +
-        'アンカーは<strong>ポットタイプごとに1セット</strong>。このドリルは SRP だけなので、今は 13/18/23/46 だけで戦える。</p>'
-      )) +
-
-      sec('コラム：役じゃなくレンジ内順位（⑤の正体）', (
-        '<p class="pd-guide-lead">「トップペアだから call」「A ハイだから fold」——役名で決めた瞬間に⑤は外れる。' +
-        '判定の正体は<strong>「自レンジの弱い方から数えて何%地点に居るか」対「必要 fold%」</strong>の比較だけで、役名は出てこない。' +
-        '必要 fold% が 30 なら、下位 30% に入っていれば TP だろうが降りるし、上位 70% に入っていれば A ハイだろうが守る。</p>' +
-        '<p class="pd-guide-lead">役名が信用できないのは、<strong>レンジ内の順位がストリートごとに入れ替わる</strong>から。2つの動きがある：</p>' +
-        ul([
-          '<strong>再序列化</strong>：K75 で call した大量の Ax は、Turn の A でトップペアに昇格する。すると旧トップペアの Kx が相対的に降格して、KJ ですら fold 側へ落ちる。',
-          '<strong>シフト</strong>：前のストリートで弱かった手がボードで強化されると、レンジの下限ごと上がる。QJ4-9s では TP が fold なのに、K75-Td では TP が call なのはこれ。「同じ役」でも住んでいるレンジが違う。'
-        ]) +
-        '<p class="pd-guide-lead">⑤の2枚チェック（BDFD・BDSD・ガット）が境界で効くのも同じ理屈。' +
-        '境界付近は役がほぼ同じ手の渋滞だから、<strong>2枚目に付いたおまけが順位を1〜2段動かして、call と fold を分ける</strong>。' +
-        'だから「A ハイで終わらせない。2枚で見る」。</p>'
-      )) +
-
-      sec('コラム：弱く見えて繋がる手（③の正体）', (
-        '<p class="pd-guide-lead">③は前提票でいちばん配点が重い（4点）。理由は、ここが<strong>「降ろされる手の総量」を決める栓</strong>だから。</p>' +
-        '<p class="pd-guide-lead">678 のようなコネクテッドなボードでは、9T・54・ガット持ちが「air に見えて実は OESD／ストレート」で守る側に回る。' +
-        'すると<strong>純 air（本当に何も無い手）が縮む</strong>。fold は縮んだ純 air からしか払えないので、' +
-        '純 air が必要 fold% に届かず、<strong>fold の負担がドロー無しの弱ハイカードへ波及する</strong>。' +
-        '「ドローを守る」と「弱ハイカードが余計に降ろされる」はセットで起きる、ここが肝。</p>' +
-        '<p class="pd-guide-lead">見落としやすいのが2つ：</p>' +
-        ul([
-          '<strong>バックドア</strong>：ドライな K75r ですら、BDFD・BDSD 持ちの trash がレンジの 25〜30% を占める（実測）。1枚ドローが無い＝移る量 0 ではない。',
-          '<strong>フラッシュドロー</strong>：(a) のランク選択はストレートドロー専用。2トーンのボードなら (a) が「無し」でも FD で移る量は 10% 前後入る。'
-        ]) +
-        '<p class="pd-guide-lead">手順はいつも同じ：②の trash から③で移る分を引いた残りが④の純 air。' +
-        'この引き算を飛ばして「弱い順＝役の弱い順」で数え始めると、強さ順の型に落ちる。</p>'
-      )) +
-
-      sec('コラム：EQ差 overfold の地図（①の上級編）', (
-        '<p class="pd-guide-lead">①の暗記値（33%→30 など）は出発点で、<strong>自レンジが相手レンジよりエクイティで劣るほど、暗記値を超えて降りてよい</strong>（overfold）。' +
-        'どこで超えて、どこで暗記値に戻るのか。地図はこうなっている。</p>' +
-        '<p class="pd-guide-lead"><strong>超えるスポット（多めに降りる）：</strong></p>' +
-        ul([
-          '<strong>4bet ポット</strong>：コールレンジがキャップされて脆い（上位は全部ジャムに抜けている）。A ハイのボードでは 10% の CB にすら半分降りる実測がある。',
-          '<strong>vs UTG のフロップ</strong>：レンジ差が最大の対面。',
-          '<strong>ポラーを吐いた後の capped レンジ</strong>：強い手を前のアクションで出し切った残り。',
-          '<strong>ワイドに守ったポット（リンプ等）</strong>：母数が弱い。'
-        ]) +
-        '<p class="pd-guide-lead"><strong>暗記値どおりに戻るスポット：</strong>BTN vs BB のようにレンジ差が小さい対面。' +
-        'そしてもう1つが見落としがち——<strong>trash が落ちた後の Turn</strong>。' +
-        'フロップで BB が overfold すると（弱ペア・裸の下ヒットが純 fold）、Turn に持ち込まれたレンジは強く狭く、EQ はほぼ拮抗する（KT53 で BB52:UTG48 の実測）。' +
-        '<strong>EQ差は trash が落ちるストリートで消費される</strong>。「プリフロで劣っていたから Turn もまだ劣位」は誤りで、参照は常に「その時点のレンジ EQ」。</p>'
-      )) +
-
-      sec('コラム：純α 25 と暗記値 30 の差はどこから来るか', (
-        '<p class="pd-guide-lead">33% ベットの純α（ベット÷(ベット＋ポット)）は 25%。なのに暗記値は 30。この 5pt は何か。</p>' +
-        '<p class="pd-guide-lead">純αは「相手のブラフを 0EV にする最低ライン」で、<strong>自分の手がポットを取り切れる前提</strong>の数字。' +
-        '現実の BB は3つの重りを背負っている（ここは実測値への私の因果の読み）：</p>' +
-        ul([
-          '<strong>実現エクイティ</strong>：OOP の弱い手は、持っているエクイティを最後まで実現できない。紙の上で 30% ある手が実際には 25% 分しか取れないなら、守る価値のラインは上がる。',
-          '<strong>レンジ EQ の劣位</strong>：BB のコールレンジ vs オープンレンジは基本劣位。境界の手は以降のストリートでも不利な判断を迫られ続ける。',
-          '<strong>以降のベットに晒される</strong>：フロップを守っても Turn・River の弾が待っている。境界の手のコールは「1回分の価格」では済まない。'
-        ]) +
-        '<p class="pd-guide-lead">だから実践値は「純αより少し多めに降りる」側に寄る。33%→30、50%→40、75%→50、125%→60。' +
-        '逆に言うと、<strong>この 5〜10pt の上乗せは既にレンジ劣位の分を織り込んでいる</strong>ので、普通の SRP でさらに感覚で上乗せすると降りすぎになる。' +
-        '追加で盛るのは上のコラムの overfold スポットだけでいい。</p>'
-      )) +
-
-      sec('コラム：ボード7分類の話（族はなぜこの分け方か）', (
-        '<p class="pd-guide-lead">弱点マップの行になっている7分類（ドライ・ハイ／ブロードウェイSD／ミドル／ロー／ペア／モノトーン／トリップス）は、' +
-        '見た目の分類ではなく<strong>「BB のレンジがどう当たるか」の分類</strong>になっている。</p>' +
-        ul([
-          '<strong>ドライ・ハイ（K72r 等）</strong>：BB のハイカード枠（A23・K18）の片方がペア化し、残りは当たらない。相手（BTN）はほぼ全レンジでベットできる（K72r・Q72r は純レンジベットの実測）。',
-          '<strong>A ハイだけ例外</strong>：BB は A ハイボードでハイカード枠がほぼ消える（Ax がペア化、Kx だけ残る）。一方 BTN も「BB が Ax をあまり持たない」ことを知っていて、マージナルを打つ価値が薄く、A72r はチェック約48%。「ハイ＝レンジベット」は K・Q ハイ限定。',
-          '<strong>ミドル（T・9 ハイ）</strong>：ハイカード枠 41 がフルに残る＝BB のレンジが刺さりやすく、しかも T・9 はスーコネ帯でペア化も厚い（ランク密度 17〜22）。BTN のベット頻度が落ちる。',
-          '<strong>ロー（8 以下）</strong>：同じくハイカード枠は残るが、ペア化は薄い。trash の中のドロー（③）が最大化する族。',
-          '<strong>ペア／モノ／トリップス</strong>：役の底が変わる（ペアの価値が落ちる／フラッシュが完成している）ので、序列のルールごと別物。だから別の行。'
-        ]) +
-        '<p class="pd-guide-lead">判別の軸は1つ：<strong>「相手に継続帯があり、自分のマージナルに打つ価値があるか」</strong>。' +
-        '族ごとに②③の形がパターン化してくるので、同じ族を2〜3回やると「見た瞬間に3バケツの概算が出る」状態に近づく。</p>'
-      )) +
-
-      sec('コラム：5つの型の解剖（自分がどう外すかを知る）', (
-        '<p class="pd-guide-lead">弱点マップの列は「どの知識が無いか」ではなく<strong>「どういう壊れ方をしたか」</strong>の分類。見分けの順番ごと覚えるといい。</p>' +
-        ul([
-          '<strong>レンジ状態</strong>：自レンジに居ない手を数えた（3bet に回った上位、プリフロで降りた下位）。④の名指しに AA や 72o が混ざる、%でなく「多い・少ない」の形容詞で済ませるのが兆候。',
-          '<strong>定石忘れ</strong>：暗記値そのものの未想起。①が暗記値から大きく外れる、①を最後に埋める、が兆候。治療は暗記レーン。',
-          '<strong>規則違い</strong>：則は知っているが条件の違う則を使った。50% に 33% の値で処理する、レインボーでフラッシュの則を使う、など。「条件→則」を1行で言えるかで検査。',
-          '<strong>強さ順</strong>：役の強さで並べた。④がランク順の単調な並び、⑤の2枚チェック無視が兆候。上のコラム「レンジ内順位」が解毒剤。',
-          '<strong>中庸</strong>：正解が極端（pure fold／pure call）なのに真ん中に寄せた。確信度 40〜60% が続くのが兆候。先に「極端側はどっちか」を書いてから量を調整する。'
-        ]) +
-        '<p class="pd-guide-lead">同じ型×同じ族が2回出ると票に欄が増えるのは、この分類を「次の1問の手順」に変換する仕掛け。' +
-        '型の自己申告の精度が上がるほど、マップと追加欄が正しく効く。迷ったら「どの欄で最初に手が止まったか」が型のヒントになる。</p>'
-      )) +
-
-      sec('最初の2週間の目標', ul([
+      ]);
+    } },
+    { id: 'goals', group: 'howto', title: '最初の2週間の目標', summary: '10スポットで型が分かり、20スポットで概算が出る。', isNew: false, body: function () {
+      return ul([
         '10スポット：自分の外し方の型が1〜2個分かる。',
-        '20スポット：ボードを見た瞬間に3バケツ%の概算が出る。速度モードが解放される。',
+        '20スポット：ボードを見た瞬間に3バケツ%の概算が出る。',
         'やらないこと：記事を読み返して解く／マップの色を気にする／正解したかで一喜一憂する。'
-      ])) +
+      ]);
+    } },
 
-      '<div class="pd-guide-actions">' +
-        '<button type="button" class="pd-btn pd-btn-primary pd-btn-block" data-act="guide-memo">暗記から始める</button>' +
-        '<button type="button" class="pd-btn pd-btn-ghost pd-btn-block" data-act="guide-drill">最初の1問へ</button>' +
-        (first ? '' : '<button type="button" class="pd-btn pd-btn-ghost pd-btn-block" data-go="home">ホームへ</button>') +
-      '</div>' +
+    // ---- コラム：新しい5本（上） ----
+    { id: 'c-three', group: 'column', title: '考える順番は3段：土台 → 自分のハンド → ズレ', summary: '「相手を読む」は3段目。1段目と2段目が即答できて、はじめて使える。', isNew: true, body: function () {
+      return ul([
+        '強い人の考え方を並べると、言い方は違っても同じ順番になっている。',
+        '<strong>1. 土台</strong>：レンジ全体で、どのサイズを、どの頻度で打つか（受ける側なら、どれだけ降りてよいか）。',
+        '<strong>2. 自分のハンド</strong>：そのレンジの中で、このハンドは上か下か。',
+        '<strong>3. ズレ</strong>：相手やプールが理論からどちらにずれているかを、根拠つきで足す。',
+        '「理論と違う＝間違い」ではない。大事なのは「どの方向に、何を根拠に」ずらすかを言えること。',
+        '3だけをやるのは、読みではなく当て推量になる。1と2に時間がかかると、3まで頭が回らない。だから1と2は、考えるものではなく<strong>即答するもの</strong>にしておく。',
+        'このアプリの対応：暗記＝1の数字（必要な fold 量、レンジの形）。見積もり＝2の感覚（このボードで何がどれだけ残るか）。じっくり＝1と2を通しで。3はこのアプリでは扱わない。'
+      ]);
+    } },
+    { id: 'c-fund', group: 'column', title: '降りる原資は、ボードのつながりで決まる', summary: '「30% 降りる」をどの札で払うか。答えはボードを見た瞬間にほぼ決まっている。', isNew: true, body: function () {
+      return ul([
+        '自分のレンジを弱い順に5つに分ける：<strong>残り</strong>（Q以下でペアもドローも無い）→ <strong>Kハイ</strong> → <strong>Aハイ</strong> → <strong>ドロー</strong> → <strong>ペア以上</strong>。',
+        '降りる原資（ペアもドローも無いハンド）＝ 100 − ペア以上 − ドロー。',
+        '<strong>ペア以上はだいたい 40%</strong>。ポケット 13 に、ボードのカード1枚ごとのペア率（A は 18、K〜9 は 14、8〜5 は 8、4以下は 4）を足す。K72 なら 13＋14＋8＋4＝39。',
+        '<strong>ドローは2つの足し算</strong>。フラッシュドローは2トーンで約 11（レインボーは 0）。ストレートドローは、つながりが無ければ 0、2枚が近ければ約 10、3枚つながると約 30。',
+        'だから原資は、<strong>K72 で約 60、T72 で約 50、T86 で約 30、987 の2トーンで約 10</strong>。つながるほど消える。',
+        '33% ベットに 30% 降りる場合：ドライなボードは「残り」だけで払えて、Aハイ は降りなくてよい。T86 は原資を全部使ってやっと届く。987 の2トーンは、ドローや弱いペアから出すしかない。',
+        '数字は BB が BTN のオープンにコールしたレンジで、このアプリのレンジ表から数えたもの（±2 程度の目安）。必要な fold 量そのものは別の話で、ここで言っているのは「払う札の内訳」だけ。',
+        '見積もりの練習は、この感覚を付けるためにある。'
+      ]);
+    } },
+    { id: 'c-shape', group: 'column', title: 'レンジの形は3つ：広い・凝縮・ポラー', summary: '同じボードでも、誰のレンジかで「降りる札」の量がまるで違う。', isNew: true, body: function () {
+      return ul([
+        '<strong>広い</strong>（シングルレイズドポットでコールした側）：ほぼ半分が「残り」。降りる札に困らない。',
+        '<strong>凝縮</strong>（3bet や 4bet にコールした側）：「残り」がほとんど無く、ポケットが厚い。安いハンドで fold を払えない。',
+        '<strong>ポラー</strong>（3bet した側）：Aハイ が厚く、その中に value と bluff が同居する。「残り」は bluff の枠。',
+        '形を決めているのは<strong>入場料</strong>。安く入れた場面ほど「残り」が残り、高い入場料を払った場面ほど凝縮する。大事なのはサイズそのものより、スタックに対する比率。',
+        'オープンした側も同じ見方ができる。UTG のオープンレンジは、つながったボードでは「残り」がほぼ 0 になる。BB のコールレンジとは別物。',
+        '凝縮したレンジでは、必要な fold 量の目安が当てにならなくなる。ボードが刺されば、ほとんど降りない。外れれば、まとめて降りる。間が無い。',
+        'だから 3bet 以降で先に見るのは「このボードは、凝縮した側のどこに刺さるか」。'
+      ]);
+    } },
+    { id: 'c-bluff', group: 'column', title: 'ブラフの量は、それまでに積んだサイズで決まる', summary: 'リバーで迷ったら、相手がそこまでにどう打ってきたかを見る。', isNew: true, body: function () {
+      return ul([
+        '均衡では、リバーのベットに含まれるブラフの割合はサイズで決まる：ベットがポットの s 倍なら s ÷（1＋2s）。33% で 20%、50% で 25%、75% で 30%、ポットで 33%。',
+        '現実のプレイヤーは、ここからずれる。よく出てくる傾向は2つ。',
+        '<strong>フロップから大きく打ち続けるラインは、ブラフが足りなくなりやすい</strong>。人はエクイティのあるハンドでしかブラフを続けないので、大きいサイズを重ねるほど、エアーが先に尽きる。',
+        '<strong>フロップが小さく、途中にチェックが入るラインは、ブラフが多くなりやすい</strong>（ディレイCベット、ベット・チェック・ベットなど）。小さいポットは、気軽に手を出されやすい。',
+        'もう1つ：<strong>均衡に無いサイズ</strong>を使う相手は、ハンドの強さどおりに打っていることが多い。',
+        'これは3段目（ズレ）の話で、プールによって違う。向きを覚えておき、自分の環境のデータで確かめる。'
+      ]);
+    } },
+    { id: 'c-shift', group: 'column', title: 'ズレを足すときの決まり', summary: '相手の癖を突くときに、やりすぎないための3つの決まり。', isNew: true, body: function () {
+      return ul([
+        '<strong>仮定するズレは1か所だけ</strong>。「相手はここで少し降りすぎる」という小さな仮定1つで、こちらの戦略は大きく動く。仮定を2つ3つ重ねると、もう検算できない。',
+        '<strong>次のストリートへの波及を考える</strong>。フロップで相手がたくさん降りるなら、ターンに残っている相手のレンジは強い。フロップで得をした分、ターンは慎重に。',
+        '<strong>動かしてよいのは、境界のハンドだけ</strong>。「相手は 3bet が少ない」は、もともとコールと fold が半々のハンドを降りる理由にはなる。はっきりコールのハンドを降りる理由にはならない。',
+        'おまけ：リバーの小さいベット（ブロックベット）には、降りすぎる人が多く、レイズする人は少ない。薄い value があるなら、自分から小さく打つ回数を増やしてよい。'
+      ]);
+    } },
+
+    // ---- コラム：既存7本 ----
+    { id: 'c-anchor', group: 'column', title: 'アンカーの話（なぜ1セットで足りて、どこで壊れるか）', summary: '13・18・23・46 だけ覚える。ポットが育つと、なぜ壊れるか。', isNew: false, body: function () {
+      return (
+            '<p class="pd-guide-lead">②で使うアンカーは丸暗記しなくていい。覚えるのは <strong>13</strong> ひとつと「形」だけ：' +
+            '<strong>13（ポケット）→＋5→18（Kハイ）→＋5→23（Aハイ）→てっぺんの倍＝46（trash）</strong>。' +
+            'trash がほぼ半分なのは、BB のコールレンジが「降りるには惜しい Q 以下のスーテッド」だらけだから。</p>' +
+            '<p class="pd-guide-lead"><strong>なぜ相手のポジションで変わらないのか。</strong>' +
+            'どの対面でも丸ごとコールに残る帯（ポケット 22〜99・A スーテッド・K スーテッド）が同じで、' +
+            '増減するのは「低スーテッドとオフスートの下限」という1本の線だけ。全バケツがほぼ比例して伸び縮みするので、割合は動かない。' +
+            'しかも現実の 6max は狭いポジションほど小さく開く（UTG 2.0bb）ので、「狭いから狭く守る」と「安いから広く守る」が打ち消し合う。' +
+            '唯一の例外が vs SB：99・TT が 3bet に抜けて、ポケットだけ 13→9 に落ちる。</p>' +
+            '<p class="pd-guide-lead"><strong>ただし、ポットが育つと壊れる</strong>（同じツリーの実測概算）：</p>' +
+            ul([
+              'SRP の BB コール：ポケット13／Aハイ23／Kハイ18／trash <strong>46</strong>',
+              '3bp の BTN コール側（凝縮）：ポケット<strong>28</strong>／Aハイ35／Kハイ25／trash <strong>12</strong> ＝「半分ゴミ」→「9割実弾」',
+              '3bp の BB 3bet 側（ポラー）：Aハイ<strong>38</strong>（AK・AQ＋A5s/A4s）／trash 26 は bluff 枠',
+              '4bp の BB コール側：ポケット<strong>26</strong>／Aハイ<strong>17</strong>（上位 Ax はジャムに抜ける）／スーコネ帯が37残る'
+            ]) +
+            '<p class="pd-guide-lead">含意：ポットが育つほどポケットが倍増し trash が消える＝<strong>「安い手で fold を払う」が物理的にできなくなる</strong>。' +
+            'だから capped 側は暗記値どおりでなく多めに降りる（暗記カードの「4bp は overfold」の正体）。' +
+            'アンカーは<strong>ポットタイプごとに1セット</strong>。このドリルは SRP だけなので、今は 13/18/23/46 だけで戦える。</p>'
+      );
+    } },
+    { id: 'c-rank', group: 'column', title: '役じゃなくレンジ内順位（⑤の正体）', summary: '役名ではなく、自レンジの弱い方から数えた位置で決める。', isNew: false, body: function () {
+      return (
+            '<p class="pd-guide-lead">「トップペアだから call」「A ハイだから fold」——役名で決めた瞬間に⑤は外れる。' +
+            '判定の正体は<strong>「自レンジの弱い方から数えて何%地点に居るか」対「必要 fold%」</strong>の比較だけで、役名は出てこない。' +
+            '必要 fold% が 30 なら、下位 30% に入っていれば TP だろうが降りるし、上位 70% に入っていれば A ハイだろうが守る。</p>' +
+            '<p class="pd-guide-lead">役名が信用できないのは、<strong>レンジ内の順位がストリートごとに入れ替わる</strong>から。2つの動きがある：</p>' +
+            ul([
+              '<strong>再序列化</strong>：K75 で call した大量の Ax は、Turn の A でトップペアに昇格する。すると旧トップペアの Kx が相対的に降格して、KJ ですら fold 側へ落ちる。',
+              '<strong>シフト</strong>：前のストリートで弱かった手がボードで強化されると、レンジの下限ごと上がる。QJ4-9s では TP が fold なのに、K75-Td では TP が call なのはこれ。「同じ役」でも住んでいるレンジが違う。'
+            ]) +
+            '<p class="pd-guide-lead">⑤の2枚チェック（BDFD・BDSD・ガット）が境界で効くのも同じ理屈。' +
+            '境界付近は役がほぼ同じ手の渋滞だから、<strong>2枚目に付いたおまけが順位を1〜2段動かして、call と fold を分ける</strong>。' +
+            'だから「A ハイで終わらせない。2枚で見る」。</p>'
+      );
+    } },
+    { id: 'c-link', group: 'column', title: '弱く見えて繋がる手（③の正体）', summary: 'ドローを守ると、降ろされる負担が弱いハイへ波及する。', isNew: false, body: function () {
+      return (
+            '<p class="pd-guide-lead">③は前提票でいちばん配点が重い（4点）。理由は、ここが<strong>「降ろされる手の総量」を決める栓</strong>だから。</p>' +
+            '<p class="pd-guide-lead">678 のようなコネクテッドなボードでは、9T・54・ガット持ちが「air に見えて実は OESD／ストレート」で守る側に回る。' +
+            'すると<strong>純 air（本当に何も無い手）が縮む</strong>。fold は縮んだ純 air からしか払えないので、' +
+            '純 air が必要 fold% に届かず、<strong>fold の負担がドロー無しの弱ハイカードへ波及する</strong>。' +
+            '「ドローを守る」と「弱ハイカードが余計に降ろされる」はセットで起きる、ここが肝。</p>' +
+            '<p class="pd-guide-lead">見落としやすいのが2つ：</p>' +
+            ul([
+              '<strong>バックドア</strong>：ドライな K75r ですら、BDFD・BDSD 持ちの trash がレンジの 25〜30% を占める（実測）。1枚ドローが無い＝移る量 0 ではない。',
+              '<strong>フラッシュドロー</strong>：(a) のランク選択はストレートドロー専用。2トーンのボードなら (a) が「無し」でも FD で移る量は 10% 前後入る。'
+            ]) +
+            '<p class="pd-guide-lead">手順はいつも同じ：②の trash から③で移る分を引いた残りが④の純 air。' +
+            'この引き算を飛ばして「弱い順＝役の弱い順」で数え始めると、強さ順の型に落ちる。</p>'
+      );
+    } },
+    { id: 'c-eq', group: 'column', title: 'EQ差 overfold の地図（①の上級編）', summary: '暗記値より多めに降りてよいスポットと、戻るスポット。', isNew: false, body: function () {
+      return (
+            '<p class="pd-guide-lead">①の暗記値（33%→30 など）は出発点で、<strong>自レンジが相手レンジよりエクイティで劣るほど、暗記値を超えて降りてよい</strong>（overfold）。' +
+            'どこで超えて、どこで暗記値に戻るのか。地図はこうなっている。</p>' +
+            '<p class="pd-guide-lead"><strong>超えるスポット（多めに降りる）：</strong></p>' +
+            ul([
+              '<strong>4bet ポット</strong>：コールレンジがキャップされて脆い（上位は全部ジャムに抜けている）。A ハイのボードでは 10% の CB にすら半分降りる実測がある。',
+              '<strong>vs UTG のフロップ</strong>：レンジ差が最大の対面。',
+              '<strong>ポラーを吐いた後の capped レンジ</strong>：強い手を前のアクションで出し切った残り。',
+              '<strong>ワイドに守ったポット（リンプ等）</strong>：母数が弱い。'
+            ]) +
+            '<p class="pd-guide-lead"><strong>暗記値どおりに戻るスポット：</strong>BTN vs BB のようにレンジ差が小さい対面。' +
+            'そしてもう1つが見落としがち——<strong>trash が落ちた後の Turn</strong>。' +
+            'フロップで BB が overfold すると（弱ペア・裸の下ヒットが純 fold）、Turn に持ち込まれたレンジは強く狭く、EQ はほぼ拮抗する（KT53 で BB52:UTG48 の実測）。' +
+            '<strong>EQ差は trash が落ちるストリートで消費される</strong>。「プリフロで劣っていたから Turn もまだ劣位」は誤りで、参照は常に「その時点のレンジ EQ」。</p>'
+      );
+    } },
+    { id: 'c-alpha', group: 'column', title: '純α 25 と暗記値 30 の差はどこから来るか', summary: '純α 25% と暗記値 30% の 5pt は何か。', isNew: false, body: function () {
+      return (
+            '<p class="pd-guide-lead">33% ベットの純α（ベット÷(ベット＋ポット)）は 25%。なのに暗記値は 30。この 5pt は何か。</p>' +
+            '<p class="pd-guide-lead">純αは「相手のブラフを 0EV にする最低ライン」で、<strong>自分の手がポットを取り切れる前提</strong>の数字。' +
+            '現実の BB は3つの重りを背負っている（ここは実測値への私の因果の読み）：</p>' +
+            ul([
+              '<strong>実現エクイティ</strong>：OOP の弱い手は、持っているエクイティを最後まで実現できない。紙の上で 30% ある手が実際には 25% 分しか取れないなら、守る価値のラインは上がる。',
+              '<strong>レンジ EQ の劣位</strong>：BB のコールレンジ vs オープンレンジは基本劣位。境界の手は以降のストリートでも不利な判断を迫られ続ける。',
+              '<strong>以降のベットに晒される</strong>：フロップを守っても Turn・River の弾が待っている。境界の手のコールは「1回分の価格」では済まない。'
+            ]) +
+            '<p class="pd-guide-lead">だから実践値は「純αより少し多めに降りる」側に寄る。33%→30、50%→40、75%→50、125%→60。' +
+            '逆に言うと、<strong>この 5〜10pt の上乗せは既にレンジ劣位の分を織り込んでいる</strong>ので、普通の SRP でさらに感覚で上乗せすると降りすぎになる。' +
+            '追加で盛るのは上のコラムの overfold スポットだけでいい。</p>'
+      );
+    } },
+    { id: 'c-board', group: 'column', title: 'ボード7分類の話（族はなぜこの分け方か）', summary: '7分類は、BB のレンジがどう当たるかの分類。', isNew: false, body: function () {
+      return (
+            '<p class="pd-guide-lead">弱点マップの行になっている7分類（ドライ・ハイ／ブロードウェイSD／ミドル／ロー／ペア／モノトーン／トリップス）は、' +
+            '見た目の分類ではなく<strong>「BB のレンジがどう当たるか」の分類</strong>になっている。</p>' +
+            ul([
+              '<strong>ドライ・ハイ（K72r 等）</strong>：BB のハイカード枠（A23・K18）の片方がペア化し、残りは当たらない。相手（BTN）はほぼ全レンジでベットできる（K72r・Q72r は純レンジベットの実測）。',
+              '<strong>A ハイだけ例外</strong>：BB は A ハイボードでハイカード枠がほぼ消える（Ax がペア化、Kx だけ残る）。一方 BTN も「BB が Ax をあまり持たない」ことを知っていて、マージナルを打つ価値が薄く、A72r はチェック約48%。「ハイ＝レンジベット」は K・Q ハイ限定。',
+              '<strong>ミドル（T・9 ハイ）</strong>：ハイカード枠 41 がフルに残る＝BB のレンジが刺さりやすく、しかも T・9 はスーコネ帯でペア化も厚い（ランク密度 17〜22）。BTN のベット頻度が落ちる。',
+              '<strong>ロー（8 以下）</strong>：同じくハイカード枠は残るが、ペア化は薄い。trash の中のドロー（③）が最大化する族。',
+              '<strong>ペア／モノ／トリップス</strong>：役の底が変わる（ペアの価値が落ちる／フラッシュが完成している）ので、序列のルールごと別物。だから別の行。'
+            ]) +
+            '<p class="pd-guide-lead">判別の軸は1つ：<strong>「相手に継続帯があり、自分のマージナルに打つ価値があるか」</strong>。' +
+            '族ごとに②③の形がパターン化してくるので、同じ族を2〜3回やると「見た瞬間に3バケツの概算が出る」状態に近づく。</p>'
+      );
+    } },
+    { id: 'c-types', group: 'column', title: '5つの型の解剖（自分がどう外すかを知る）', summary: '弱点マップの列は「どう壊れたか」。見分け方の順番。', isNew: false, body: function () {
+      return (
+            '<p class="pd-guide-lead">弱点マップの列は「どの知識が無いか」ではなく<strong>「どういう壊れ方をしたか」</strong>の分類。見分けの順番ごと覚えるといい。</p>' +
+            ul([
+              '<strong>レンジ状態</strong>：自レンジに居ない手を数えた（3bet に回った上位、プリフロで降りた下位）。④の名指しに AA や 72o が混ざる、%でなく「多い・少ない」の形容詞で済ませるのが兆候。',
+              '<strong>定石忘れ</strong>：暗記値そのものの未想起。①が暗記値から大きく外れる、①を最後に埋める、が兆候。治療は暗記レーン。',
+              '<strong>規則違い</strong>：則は知っているが条件の違う則を使った。50% に 33% の値で処理する、レインボーでフラッシュの則を使う、など。「条件→則」を1行で言えるかで検査。',
+              '<strong>強さ順</strong>：役の強さで並べた。④がランク順の単調な並び、⑤の2枚チェック無視が兆候。上のコラム「レンジ内順位」が解毒剤。',
+              '<strong>中庸</strong>：正解が極端（pure fold／pure call）なのに真ん中に寄せた。確信度 40〜60% が続くのが兆候。先に「極端側はどっちか」を書いてから量を調整する。'
+            ]) +
+            '<p class="pd-guide-lead">同じ型×同じ族が2回出ると票に欄が増えるのは、この分類を「次の1問の手順」に変換する仕掛け。' +
+            '型の自己申告の精度が上がるほど、マップと追加欄が正しく効く。迷ったら「どの欄で最初に手が止まったか」が型のヒントになる。</p>'
+      );
+    } }
+  ];
+
+  // ---------------------------------------------------------------- 検索
+
+  function hasId(id) {
+    for (var i = 0; i < ARTICLES.length; i++) if (ARTICLES[i].id === id) return true;
+    return false;
+  }
+  function indexOfId(id) {
+    for (var i = 0; i < ARTICLES.length; i++) if (ARTICLES[i].id === id) return i;
+    return -1;
+  }
+  function firstId() { return ARTICLES[0].id; }
+
+  // ---------------------------------------------------------------- 一覧
+
+  function itemHtml(a, read) {
+    var unread = !read[a.id];
+    return '<li><button type="button" class="pd-guide-item" data-act="guide-open" data-id="' + esc(a.id) + '"' + (unread ? ' data-unread="1"' : '') + '>' +
+      '<span class="pd-guide-item-main">' +
+        '<span class="pd-guide-item-title">' + esc(a.title) + '</span>' +
+        '<span class="pd-guide-item-sum pd-small pd-mute">' + esc(a.summary) + '</span>' +
+      '</span>' +
+      '<span class="pd-guide-item-flags">' +
+        (a.isNew ? '<span class="pd-guide-new">新着</span>' : '') +
+        (unread ? '<span class="pd-guide-dot" role="img" aria-label="未読"></span>' : '') +
+      '</span>' +
+    '</button></li>';
+  }
+
+  function groupHtml(group, read) {
+    var items = ARTICLES.filter(function (a) { return a.group === group; });
+    return '<section class="pd-guide-group" data-group="' + group + '" aria-labelledby="pd-guide-h-' + group + '">' +
+      '<h2 id="pd-guide-h-' + group + '" class="pd-guide-group-title">' + GROUP_LABEL[group] + '</h2>' +
+      '<ul class="pd-guide-items">' + items.map(function (a) { return itemHtml(a, read); }).join('') + '</ul>' +
+    '</section>';
+  }
+
+  function listHtml() {
+    var read = loadRead().read;
+    return '<div class="pd-guide pd-guide-list-view">' +
+      '<h1 class="pd-guide-title">読む</h1>' +
+      groupHtml('howto', read) +
+      groupHtml('column', read) +
     '</div>';
+  }
+
+  // ---------------------------------------------------------------- 詳細
+
+  function detailHtml(ctx, id) {
+    var i = indexOfId(id);
+    var a = ARTICLES[i];
+    var prev = i > 0 ? ARTICLES[i - 1] : null;
+    var next = i < ARTICLES.length - 1 ? ARTICLES[i + 1] : null;
+    var pager =
+      '<nav class="pd-guide-pager" aria-label="前後の記事">' +
+        (prev ? '<button type="button" class="pd-btn pd-btn-ghost pd-guide-prev" data-act="guide-open" data-id="' + esc(prev.id) + '"><span class="pd-guide-pager-dir">← 前へ</span><span class="pd-guide-pager-title">' + esc(prev.title) + '</span></button>' : '<span></span>') +
+        (next ? '<button type="button" class="pd-btn pd-btn-ghost pd-guide-next" data-act="guide-open" data-id="' + esc(next.id) + '"><span class="pd-guide-pager-dir">次へ →</span><span class="pd-guide-pager-title">' + esc(next.title) + '</span></button>' : '<span></span>') +
+      '</nav>';
+    var first = !!(ctx && ctx.guideFirst);
+    var actions = first
+      ? '<div class="pd-guide-actions">' +
+          '<button type="button" class="pd-btn pd-btn-primary pd-btn-block" data-act="guide-memo">暗記から始める</button>' +
+          '<button type="button" class="pd-btn pd-btn-ghost pd-btn-block" data-act="guide-drill">最初の1問へ</button>' +
+        '</div>'
+      : '';
+    return '<article class="pd-guide pd-guide-detail" data-id="' + esc(a.id) + '">' +
+      '<button type="button" class="pd-btn pd-btn-ghost pd-guide-back" data-act="guide-back">← 一覧</button>' +
+      '<p class="pd-guide-eyebrow pd-mono">' + esc(GROUP_LABEL[a.group]) + '</p>' +
+      '<h1 class="pd-guide-title">' + esc(a.title) + '</h1>' +
+      '<div class="pd-guide-body">' + a.body() + '</div>' +
+      actions +
+      pager +
+    '</article>';
+  }
+
+  function html(ctx) {
+    var id = ctx && ctx.guideOpen;
+    if (id && hasId(id)) return detailHtml(ctx, id);
+    return listHtml();
   }
 
   function render(rootEl, ctx) {
@@ -201,13 +418,31 @@ PD.ui.guide = (function () {
       var a = t.closest('[data-act]');
       if (!a) return;
       var act = a.getAttribute('data-act');
-      if (typeof ctx.guideSeen === 'function') ctx.guideSeen();
-      if (act === 'guide-memo' && typeof ctx.memoStart === 'function') ctx.memoStart();
-      else if (act === 'guide-drill' && typeof ctx.next === 'function') ctx.next();
+      if (act === 'guide-open') {
+        if (typeof ctx.guideOpenItem === 'function') ctx.guideOpenItem(a.getAttribute('data-id'));
+      } else if (act === 'guide-back') {
+        if (typeof ctx.go === 'function') ctx.go('guide');
+      } else if (act === 'guide-memo' || act === 'guide-drill') {
+        if (typeof ctx.guideSeen === 'function') ctx.guideSeen();
+        if (act === 'guide-memo' && typeof ctx.memoStart === 'function') ctx.memoStart();
+        else if (act === 'guide-drill' && typeof ctx.next === 'function') ctx.next();
+      }
     });
   }
 
-  return { html: html, render: render };
+  return {
+    KEY: KEY,
+    ARTICLES: ARTICLES,
+    html: html,
+    render: render,
+    hasId: hasId,
+    firstId: firstId,
+    loadRead: loadRead,
+    markRead: markRead,
+    clearRead: lsRemove,
+    exportState: exportState,
+    importState: importState
+  };
 })();
 
 if (typeof module !== 'undefined') module.exports = PD.ui.guide;

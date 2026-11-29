@@ -27,7 +27,46 @@ PD.rangeData = {
     },
     updatedAt: '2026-10-16',
     source: '2026-10-16 起こし（4状態・頻度なし）。3bet 12／コール 49／混合 28／フォールド 80 セル'
-  }
+  },
+  // BTN の RFI（2.5bb）。grid は 169 文字：行＝1枚目のランク A→2、列＝2枚目のランク A→2。
+  // 対角＝ポケット、行<列（右上）＝スーテッド、行>列（左下）＝オフスート。R=オープン(1)／M=混合(0.5)／F=フォールド(0)。
+  btn_open_25: {
+    v: 1,
+    grid: 'RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRFFFRRRRRRRRRFFFFRRRRRRRRRFFFFRMFMRRRRRFFFFRMFFFFFRRRFFFRFFFFFFFRRFFFRFFFFFFFFRRFFRFFFFFFFFFRFFRFFFFFFFFFFRFRFFFFFFFFFFFR',
+    source: 'Own アプリの RFI 表（BTN 2.5bb）を転記'
+  },
+  utg_open_20: {
+    v: 1,
+    grid: 'RRRRRRRRRRRRMRRRRRRRMMMFFFRRRRRRFFFFFFFRMMRRMFFFFFFFRFFFRRFFFFFFFRFFFFRMFFFFFFFFFFFFRFFFFFFFFFFFFFRFFFFFFFFFFFFFMFFFFFFFFFFFFFMFFFFFFFFFFFFFMFFFFFFFFFFFFFMFFFFFFFFFFFFFM',
+    source: 'Own アプリの RFI 表（UTG 2.0bb）を転記'
+  },
+  hj_open_20: {
+    v: 1,
+    grid: 'RRRRRRRRRRRRRRRRRRRRRRMFFFRRRRRRMFFFFFFRRRRRRMFFFFFFRRMMRRMFFFFFFRFFFFRMFFFFFFFFFFFFRFFFFFFFFFFFFFRFFFFFFFFFFFFFMFFFFFFFFFFFFFMFFFFFFFFFFFFFMFFFFFFFFFFFFFMFFFFFFFFFFFFFM',
+    source: 'Own アプリの RFI 表（HJ 2.0bb）を転記'
+  },
+  co_open_23: {
+    v: 1,
+    grid: 'RRRRRRRRRRRRRRRRRRRRRRRRRMRRRRRRRRRRFFFRRRRRRRRFFFFFRRRRRRRFFFFFFRFFFFRRRFFFFFRFFFFFRRFFFFFFFFFFFFRRFFFFFFFFFFFFRRFFFRFFFFFFFFRRFFFFFFFFFFFFRFFFFFFFFFFFFFRFFFFFFFFFFFFFR',
+    source: 'Own アプリの RFI 表（CO 2.3bb）を転記'
+  },
+  sb_open_30: {
+    v: 1,
+    grid: 'RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRFRRRRRRRRRRFFFRRRRRRRRRRFFFRRRMRRRRRRFFFRRFFFFRRRRRFFRRFFFFFRRRRFFRFFFFFFFFRRRFRFFFFFFFFFRRFRFFFFFFFFFFRMRFFFFFFFFFFFR',
+    source: 'Own アプリの RFI 表（SB 3.0bb）を転記。リンプとの混合を 0.5 で概算'
+  },
+  // シチュエーション登録簿。1件足せば見積もりの開始画面・出題・記録にそのまま出る。
+  // source.kind='cells'：PD.rangeData[key].cells を状態→重みで読む（key が bb_vs_btn_25 のときは設定画面の上書きを優先）。
+  // source.kind='grid'：PD.rangeData[key].grid（169文字）を文字→重みで読む。id は記録のキーなので変えない。
+  situations: [
+    { id: 'bb_call_btn', label: 'BB が BTN のオープンにコール', short: 'BB コール', role: 'defend', group: 'defend', source: { kind: 'cells', key: 'bb_vs_btn_25', weights: { call: 1, mix: 0.5 } } },
+    { id: 'bb_3bet_btn', label: 'BB が BTN に 3bet', short: 'BB 3bet', role: 'attack', group: 'attack', source: { kind: 'cells', key: 'bb_vs_btn_25', weights: { '3bet': 1, mix: 0.5 } } },
+    { id: 'utg_open', label: 'UTG がオープン（BB がコール）', short: 'UTG オープン', role: 'attack', group: 'attack', source: { kind: 'grid', key: 'utg_open_20', weights: { R: 1, M: 0.5 } } },
+    { id: 'hj_open', label: 'HJ がオープン（BB がコール）', short: 'HJ オープン', role: 'attack', group: 'attack', source: { kind: 'grid', key: 'hj_open_20', weights: { R: 1, M: 0.5 } } },
+    { id: 'co_open', label: 'CO がオープン（BB がコール）', short: 'CO オープン', role: 'attack', group: 'attack', source: { kind: 'grid', key: 'co_open_23', weights: { R: 1, M: 0.5 } } },
+    { id: 'btn_open', label: 'BTN がオープン（BB がコール）', short: 'BTN オープン', role: 'attack', group: 'attack', source: { kind: 'grid', key: 'btn_open_25', weights: { R: 1, M: 0.5 } } },
+    { id: 'sb_open', label: 'SB がオープン（BB がコール）', short: 'SB オープン', role: 'attack', group: 'attack', source: { kind: 'grid', key: 'sb_open_30', weights: { R: 1, M: 0.5 } } }
+  ]
 };
 
 if (typeof module !== 'undefined') module.exports = PD.rangeData;

@@ -292,7 +292,7 @@ function run(assert) {
   assert.strictEqual(stub._data.pokerJudgeModel, 'own-model');
   assert.strictEqual(stub._data.pokerSRS_v1, '[{"own":1}]');
   Object.keys(stub._data).forEach(function (k) {
-    assert.ok(['pd_state_v1', 'pd_log_v1', 'pd_model', 'pd_memo_v1', 'pd_range_v1', 'pokerApiKey', 'pokerJudgeModel', 'pokerSRS_v1'].indexOf(k) >= 0, '想定外のキー: ' + k);
+    assert.ok(['pd_state_v1', 'pd_log_v1', 'pd_model', 'pd_memo_v1', 'pd_range_v1', 'pd_est_v1', 'pokerApiKey', 'pokerJudgeModel', 'pokerSRS_v1'].indexOf(k) >= 0, '想定外のキー: ' + k);
   });
 
   // ---- store が無い環境でも html / apply が例外にならない ----

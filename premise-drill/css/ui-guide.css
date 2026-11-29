@@ -1,10 +1,47 @@
-/* はじめに（ガイド） */
+/* 読むタブ：一覧（使い方／コラム）と詳細（1本だけ）。本文は読みやすさ優先（16px・行間1.8） */
 .pd-guide { display: flex; flex-direction: column; gap: var(--gap-2); padding-bottom: 24px; }
 .pd-guide-eyebrow { margin: 0; font-size: 12px; color: var(--mute); letter-spacing: 0.08em; }
-.pd-guide-title { margin: 0; font-family: var(--font-display); font-size: 22px; line-height: 1.35; color: var(--ink); }
-.pd-guide-lead { margin: 0 0 4px; color: var(--ink); line-height: 1.7; }
-.pd-guide-sec h2 { margin: 0 0 8px; font-size: 15px; color: var(--lamp); }
-.pd-guide-list { margin: 0; padding-left: 1.3em; line-height: 1.65; }
-.pd-guide-list li { margin: 4px 0; }
+.pd-guide-title { margin: 0; font-family: var(--font-display); font-size: 22px; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
+
+/* ---- 一覧 ---- */
+.pd-guide-group-title { margin: 0 0 4px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; color: var(--lamp); }
+.pd-guide-items { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.pd-guide-items li { border-bottom: 1px solid var(--line); }
+.pd-guide-item {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--gap-1);
+  width: 100%; min-height: 64px; padding: 10px 2px;
+  border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left;
+}
+.pd-guide-item:active { background: var(--surface); }
+.pd-guide-item-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pd-guide-item-title { font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.pd-guide-item-sum { line-height: 1.5; overflow-wrap: anywhere; }
+.pd-guide-item-flags { display: flex; align-items: center; gap: 8px; flex: none; }
+.pd-guide-new {
+  padding: 1px 6px; border: 1px solid var(--lamp-deep); border-radius: var(--r-sm);
+  color: var(--lamp); font-size: 11px; font-weight: 600; letter-spacing: 0.04em;
+}
+.pd-guide-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lamp); }
+
+/* ---- 詳細 ---- */
+.pd-guide-back { align-self: flex-start; }
+.pd-guide-body { font-size: 16px; line-height: 1.8; overflow-wrap: anywhere; }
+.pd-guide-body > * + * { margin-top: 12px; }
+.pd-guide-lead { margin: 0 0 4px; color: var(--ink); font-size: 16px; line-height: 1.8; }
+.pd-guide-lead-title { margin: 0; font-family: var(--font-display); font-size: 18px; line-height: 1.5; color: var(--lamp); }
+.pd-guide-list { margin: 0; padding-left: 1.3em; font-size: 16px; line-height: 1.8; }
+.pd-guide-list li { margin: 8px 0; }
 .pd-guide-list strong { color: var(--ink); }
 .pd-guide-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+
+.pd-guide-pager { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-1); margin-top: var(--gap-1); }
+.pd-guide-pager .pd-btn {
+  flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px;
+  min-width: 0; padding: 8px 12px; text-align: left;
+}
+.pd-guide-next { align-items: flex-end; text-align: right; }
+.pd-guide-pager-dir { font-size: 12px; color: var(--mute); }
+.pd-guide-pager-title {
+  max-width: 100%; font-size: 13px; line-height: 1.4; font-weight: 500;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+}

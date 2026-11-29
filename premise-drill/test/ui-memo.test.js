@@ -171,6 +171,55 @@ function run(assert) {
   if (realMemo === undefined) { delete PD.memo; } else { PD.memo = realMemo; }
   if (realRange === undefined) { delete PD.range; } else { PD.range = realRange; }
 
+  // ================= pick（タップ式） =================
+  var realMemoForPick = require(path.join(__dirname, '..', 'js', 'memo.js'));
+  var pickCards = realMemoForPick.CARDS.filter(function (c) { return c.deck === 'pick'; });
+  assert.strictEqual(pickCards.length, 32, 'pick は32枚');
+  var pk = pickCards[0]; // ポケット／BB が BTN のオープンにコール（a=13）
+  function pickItems() { return pickCards.slice(0, 3).map(function (c) { return { card: c, kind: 'pick' }; }); }
+  var hPickAsk = memoUi.html(ctxWith({ items: pickItems(), phase: 'ask' }));
+  assert.strictEqual((hPickAsk.match(/class="pd-memo-opt /g) || []).length, 4, '選択肢ボタンは4つ');
+  assert.ok(hPickAsk.indexOf(pk.sit) >= 0 && hPickAsk.indexOf('pd-memo-sit-chip') >= 0, 'sit のチップ');
+  assert.ok(hPickAsk.indexOf(pk.q) >= 0, '問いが出る');
+  assert.ok(hPickAsk.indexOf('data-act="unknown"') >= 0 && hPickAsk.indexOf('わからない') >= 0, '「わからない」ボタン');
+  assert.ok(hPickAsk.indexOf('答えを見る') < 0 && !/data-act="(ok|ng|reveal)"/.test(hPickAsk), '答えを見る／○× は出ない');
+  assert.ok(hPickAsk.indexOf('覚え方') < 0 && hPickAsk.indexOf('data-state') < 0, 'ask では答えも色も出さない');
+  var hPickOk = memoUi.html(ctxWith({ items: pickItems(), phase: 'reveal', result: { pick: 13, ok: true, unknown: false } }));
+  assert.ok(/data-v="13" data-state="correct"/.test(hPickOk), '正解ボタンが緑');
+  assert.ok(hPickOk.indexOf('data-state="wrong"') < 0 && hPickOk.indexOf('○ 正解') >= 0, '正解時は赤なし');
+  assert.ok(hPickOk.indexOf('覚え方：') >= 0 && hPickOk.indexOf('pd-memo-mnemo') >= 0, '覚え方を出す');
+  assert.ok(/data-act="pick-next"/.test(hPickOk), '「次へ」が出る');
+  var hPickNg = memoUi.html(ctxWith({ items: pickItems(), phase: 'reveal', result: { pick: 25, ok: false, unknown: false } }));
+  assert.ok(/data-v="25" data-state="wrong"/.test(hPickNg) && /data-v="13" data-state="correct"/.test(hPickNg), '押した不正解が赤・正解が緑');
+  var hPickUnk = memoUi.html(ctxWith({ items: pickItems(), phase: 'reveal', result: { pick: null, ok: false, unknown: true } }));
+  assert.ok(/data-v="13" data-state="correct"/.test(hPickUnk) && hPickUnk.indexOf('data-state="wrong"') < 0, 'わからないは正解だけ示す');
+  assert.ok(hPickUnk.indexOf('答え：') >= 0 && hPickUnk.indexOf('覚え方：') >= 0, 'わからないは答えと覚え方');
+  var hPickRetry = memoUi.html(ctxWith({ items: [{ card: pk, kind: 'pick', retry: true }], phase: 'ask' }));
+  assert.ok(hPickRetry.indexOf('もう一度') >= 0, '再出題の印');
+
+  // クリックの結線：選択肢→ctx.memoPick(数)、わからない→ctx.memoPick(null)、次へ→ctx.memoNext
+  var calls = [];
+  var listeners = {};
+  var pickRoot = {
+    innerHTML: '',
+    addEventListener: function (t, fn) { listeners[t] = fn; },
+    querySelector: function () { return null; },
+    contains: function () { return true; }
+  };
+  var pctx = ctxWith({ items: pickItems(), phase: 'ask' });
+  pctx.memoPick = function (v) { calls.push(['pick', v]); };
+  pctx.memoNext = function () { calls.push(['next']); };
+  memoUi.render(pickRoot, pctx);
+  function fakeBtn(act, v) {
+    var b = { disabled: false, getAttribute: function (k) { return k === 'data-act' ? act : (k === 'data-v' ? v : null); } };
+    b.closest = function (sel) { return sel === '[data-act]' ? b : null; };
+    return b;
+  }
+  listeners.click({ target: fakeBtn('opt', '20') });
+  listeners.click({ target: fakeBtn('unknown', null) });
+  listeners.click({ target: fakeBtn('pick-next', null) });
+  assert.deepStrictEqual(calls, [['pick', 20], ['pick', null], ['next']], 'pick のクリックが app へ渡る');
+
   // ================= done =================
   var hDone = memoUi.html(ctxWith({ phase: 'done' }));
   assert.ok(/data-act="to-drill"/.test(hDone), '「ドリルへ」ボタン（data-act）');

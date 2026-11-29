@@ -507,6 +507,10 @@ module.exports = {
     if (globalThis.PD && globalThis.PD.range && typeof globalThis.PD.range.KEY === 'string') {
       expectedKeys.push(globalThis.PD.range.KEY);
     }
+    // PD.est（見積もりの記録）も同様：読み込まれていれば exportJSON/importJSON/resetAll が pd_est_v1 に触る
+    if (globalThis.PD && globalThis.PD.est && typeof globalThis.PD.est.KEY === 'string') {
+      expectedKeys.push(globalThis.PD.est.KEY);
+    }
     expectedKeys.sort();
     assert.deepStrictEqual(touched, expectedKeys, '触ったキー: ' + touched.join(','));
     for (i = 0; i < OWN_KEYS.length; i++) {

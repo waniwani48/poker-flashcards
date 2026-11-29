@@ -48,8 +48,9 @@ PD.ui.settings = (function () {
   var RANGE_STATE_LABEL = { fold: 'フォールド', call: 'コール', '3bet': '3bet', mix: '混合' };
   var RANGE_CLEAR_CONFIRM = 'レンジ表の自分の編集を消して、同梱の初期値に戻す。\n本当に戻す？';
   var MEMO_DECKS = [
+    { id: 'pick', label: 'レンジ内訳（タップ）' },
     { id: 'alpha', label: '必要fold%（α）' },
-    { id: 'anchor', label: '3バケツ・アンカー' },
+    { id: 'anchor', label: 'レンジ内訳（まとめて・テスト）' },
     { id: 'eqgap', label: 'EQ差' },
     { id: 'pf', label: 'PF境界' },
     { id: 'board', label: 'ボード' }
@@ -379,7 +380,7 @@ PD.ui.settings = (function () {
     var i, items = '';
     for (i = 0; i < MEMO_DECKS.length; i++) {
       var d = MEMO_DECKS[i];
-      var on = decks[d.id] !== false;
+      var on = d.id === 'anchor' ? decks.anchor === true : decks[d.id] !== false;
       items += (
         '<li class="pd-settings-memo-item">' +
           '<span class="pd-settings-memo-label">' + esc(d.label) + '</span>' +
@@ -528,7 +529,8 @@ PD.ui.settings = (function () {
     ensureState(ctx);
     var out = '';
     for (var i = 0; i < CARDS.length; i++) out += cardHTML(ctx, CARDS[i]);
-    return out + '<p class="pd-settings-foot"><button type="button" class="pd-btn pd-btn-ghost" data-go="home">ホームへ戻る</button></p>';
+    return out + '<p class="pd-settings-foot"><button type="button" class="pd-btn pd-btn-ghost" data-go="home">ホームへ戻る</button></p>' +
+      '<p class="pd-settings-own"><a class="pd-btn pd-btn-ghost" href="../own.html">暗記 SRS（own.html）を開く</a></p>';
   }
 
   // ---------------------------------------------------------------------------

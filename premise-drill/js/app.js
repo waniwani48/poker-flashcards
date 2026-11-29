@@ -14,7 +14,7 @@ PD.ui = PD.ui || {};
 PD.app = (function () {
   'use strict';
 
-  var VIEWS = ['home', 'drill', 'truth', 'map', 'settings', 'speed', 'import', 'review', 'memo', 'guide'];
+  var VIEWS = ['home', 'drill', 'truth', 'map', 'settings', 'speed', 'import', 'review', 'memo', 'guide', 'est'];
   var TOAST_MS = 2400;
   var SAVE_FAIL_MSG = '保存できませんでした。エクスポートして整理してください';
   var BASE_FIELDS = ['f1', 'f2', 'f3', 'f4', 'f5'];
@@ -112,8 +112,18 @@ PD.app = (function () {
     memoAnswer: function (input) { return PD.app.memoAnswer(input); },
     memoGrade: function (ok) { return PD.app.memoGrade(ok); },
     memoNext: function () { return PD.app.memoNext(); },
+    memoPick: function (v) { return PD.app.memoPick(v); },
     memoFinish: function () { return PD.app.memoFinish(); },
+    est: null,           // 見積もり練習の { phase:'setup'|'ask'|'reveal'|'done', sel, items, idx, results, shownAt, result }
+    estOpen: function () { return PD.app.estOpen(); },
+    estSelect: function (sel) { return PD.app.estSelect(sel); },
+    estStart: function (sel) { return PD.app.estStart(sel); },
+    estPick: function (v) { return PD.app.estPick(v); },
+    estNext: function () { return PD.app.estNext(); },
     guideFirst: false,
+    guideOpen: null,     // 読むタブで開いている記事の id（null＝一覧）。go('guide') で一覧に戻る
+    guideOpenItem: function (id) { return PD.app.guideOpen(id); },
+    estQuick: function () { return PD.app.estQuick(); },
     guideSeen: function () { return PD.app.guideSeen(); }
   };
 
@@ -142,17 +152,64 @@ PD.app = (function () {
     if (has(PD.store, 'saveState')) PD.store.saveState(st);
   }
 
+  // ---- 下タブ（練習／弱点／読む／設定） ----
+
+  /** view（と進行状態）から、下タブを出すかと現在地を決める（純粋）。
+   *  練習の最中（drill／truth／speed／import／review、暗記の出題中〜終了、見積もりの出題中〜終了）は出さない。
+   *  暗記は出題が0件の案内画面だけ、見積もりは開始前（setup）だけ出す。 */
+  function tabState(view) {
+    var v = view || ctx.view;
+    var visible = false;
+    var current = null;
+    if (v === 'home') { visible = true; current = 'home'; }
+    else if (v === 'map' || v === 'guide' || v === 'settings') { visible = true; current = v; }
+    else if (v === 'est') { visible = !!(ctx.est && ctx.est.phase === 'setup'); current = 'home'; }
+    else if (v === 'memo') { visible = !!(ctx.memo && Array.isArray(ctx.memo.items) && ctx.memo.items.length === 0); current = 'home'; }
+    return { visible: visible, current: visible ? current : null };
+  }
+
+  /** 連続日数（今日か昨日まで続いていれば n、それ以外は 0） */
+  function streakDays() {
+    var s = ctx.state && ctx.state.counters && ctx.state.counters.streak;
+    var n = s ? Number(s.n) || 0 : 0;
+    if (!n) return 0;
+    var today = todayStr();
+    return (s.last === today || s.last === prevDayStr(today)) ? n : 0;
+  }
+
+  /** 下タブの表示・現在地、ヘッダーの「連続 N 日」を DOM に反映（document 無しなら何もしない） */
+  function updateChrome() {
+    if (typeof document === 'undefined' || !document.body) return;
+    var ts = tabState(ctx.view);
+    document.body.setAttribute('data-tabs', ts.visible ? 'on' : 'off');
+    var tabs = document.querySelectorAll ? document.querySelectorAll('.pd-tab') : [];
+    for (var i = 0; i < tabs.length; i++) {
+      if (tabs[i].getAttribute('data-tab') === ts.current) tabs[i].setAttribute('aria-current', 'page');
+      else tabs[i].removeAttribute('aria-current');
+    }
+    var el = document.getElementById('pd-streak');
+    if (el) {
+      var n = streakDays();
+      if (n) { el.textContent = '連続 ' + n + ' 日'; el.hidden = false; }
+      else { el.textContent = ''; el.hidden = true; }
+    }
+  }
+
   // ---- ルータ ----
-  function go(view) {
+  function go(view, keepGuide) {
+    clearMemoTimer();
     if (ctx.timer && typeof ctx.timer.stop === 'function') {
       try { ctx.timer.stop(); } catch (e) { /* 停止失敗は無視 */ }
     }
     ctx.timer = null;
     ctx.view = VIEWS.indexOf(view) >= 0 ? view : 'home';
+    if (ctx.view !== 'guide' || !keepGuide) ctx.guideOpen = null;
+    if (ctx.view !== 'guide' && ctx.guideFirst) guideSeen();
 
     if (typeof document !== 'undefined' && document.body) {
       document.body.setAttribute('data-view', ctx.view);
     }
+    updateChrome();
     var el = rootEl();
     if (!el) return;
     // 各 UI の render は root に listener を足すので、再描画のたびに積み重ならないよう空の同一ノードへ差し替える
@@ -267,6 +324,15 @@ PD.app = (function () {
     }
   }
 
+  /** 読むタブで記事を開く（既読にする）。id が不正なら一覧 */
+  function guideOpen(id) {
+    var g = PD.ui && PD.ui.guide;
+    if (!id || !g || typeof g.hasId !== 'function' || !g.hasId(id)) { go('guide'); return; }
+    if (typeof g.markRead === 'function') g.markRead(id);
+    ctx.guideOpen = id;
+    go('guide', true);
+  }
+
   function init() {
     reload();
     clearDrill();
@@ -275,7 +341,8 @@ PD.app = (function () {
     var hasLog = Array.isArray(ctx.log) && ctx.log.length > 0;
     if (!seen && !hasLog && PD.ui.guide && typeof PD.ui.guide.render === 'function') {
       ctx.guideFirst = true;
-      go('guide');
+      // 初回は「使い方」の最初の項目を開く
+      guideOpen(typeof PD.ui.guide.firstId === 'function' ? PD.ui.guide.firstId() : null);
       return;
     }
     go('home');
@@ -524,6 +591,15 @@ PD.app = (function () {
     return kind === 'board' ? { cls: '', ranks: '' } : { value: '' };
   }
 
+  /** pick・見積もりの自動で次へ進むタイマー（同時には動かないので共用）。画面遷移（go）と次へ（memoNext／estNext）で必ず止める */
+  var memoTimer = null;
+  var PICK_AUTO_MS = 1100;
+
+  function clearMemoTimer() {
+    if (memoTimer !== null && typeof clearTimeout === 'function') clearTimeout(memoTimer);
+    memoTimer = null;
+  }
+
   function memoCurrentItem() {
     var m = ctx.memo;
     if (!m || !Array.isArray(m.items)) return null;
@@ -581,6 +657,133 @@ PD.app = (function () {
     go('memo');
   }
 
+  /** pick：数（null＝わからない）を受けて即判定。初回だけ採点し、不正解・わからないは末尾に1回だけ再出題。正解は約1.1秒で自動で次へ */
+  function memoPick(value) {
+    var m = ctx.memo;
+    var api = memoApi();
+    var item = memoCurrentItem();
+    if (!m || !api || !item || kindOfMemoItem(item) !== 'pick' || m.phase !== 'ask' || !item.card) return;
+    var unknown = (value === null || value === undefined || !isFinite(Number(value)));
+    var pick = unknown ? null : Number(value);
+    var ok = !unknown && pick === item.card.a;
+    var today = todayStr();
+    if (!item.retry) {
+      try {
+        if (unknown) { if (has(api, 'gradeUnknown')) m.state = api.gradeUnknown(m.state, item.card.id, today); }
+        else if (has(api, 'grade')) m.state = api.grade(m.state, item.card.id, ok, today);
+      } catch (e) { /* 採点に失敗しても進行は止めない */ }
+      if (has(api, 'saveState')) {
+        try { api.saveState(m.state); } catch (e) { /* 保存できなくても進行は止めない */ }
+      }
+      markActive();
+      if (!ok) m.items.push({ card: item.card, kind: 'pick', retry: true });
+    }
+    m.result = { pick: pick, ok: ok, unknown: unknown };
+    m.phase = 'reveal';
+    go('memo');
+    if (ok && typeof setTimeout === 'function') {
+      var idx = m.idx;
+      memoTimer = setTimeout(function () {
+        memoTimer = null;
+        if (ctx.view === 'memo' && ctx.memo === m && m.idx === idx && m.phase === 'reveal') memoNext();
+      }, PICK_AUTO_MS);
+    }
+  }
+
+
+  // ---- 見積もり練習（PD.est を薄く結ぶ。タップで答え、正解は約1.1秒で自動で次へ） ----
+
+  function estApi() { return PD.est || null; }
+
+  /** 開始画面へ（前回の選択を復元） */
+  function estOpen() {
+    var api = estApi();
+    if (!api) { toast('見積もりが読み込まれていません'); return; }
+    ctx.est = { phase: 'setup', sel: api.loadRec().sel, items: [], idx: 0, results: [], shownAt: 0, result: null };
+    go('est');
+  }
+
+  /** ホームの主ボタン用：前回選んだシチュエーション（記録がまだ無ければおまかせ）で開始画面を飛ばして始める */
+  function estQuick() {
+    var api = estApi();
+    if (!api) { toast('見積もりが読み込まれていません'); return; }
+    var rec = api.loadRec();
+    var any = Object.keys(rec.stats || {}).length > 0;
+    estStart(any ? rec.sel : api.RANDOM_SEL);
+  }
+
+  /** シチュエーションの選択を覚えて開始画面を描き直す */
+  function estSelect(sel) {
+    var api = estApi();
+    var m = ctx.est;
+    if (!api || !m) return;
+    if (sel !== api.RANDOM_SEL && !api.sitById(sel)) return;
+    m.sel = sel;
+    var rec = api.loadRec();
+    rec.sel = sel;
+    api.saveRec(rec);
+    go('est');
+  }
+
+  /** 10問を作って始める（sel 省略時は選択中のもの）。ここでタイマーも必ず止まる（go 経由） */
+  function estStart(sel) {
+    var api = estApi();
+    if (!api) { toast('見積もりが読み込まれていません'); return; }
+    var prev = ctx.est;
+    var use = sel || (prev && prev.sel) || api.loadRec().sel;
+    var items;
+    try { items = api.buildSession(use, api.SESSION_N); } catch (e) { items = []; }
+    if (!items.length) { toast('出題を作れませんでした'); return; }
+    var rec = api.loadRec();
+    if (rec.sel !== use) { rec.sel = use; api.saveRec(rec); }
+    ctx.est = { phase: 'ask', sel: use, items: items, idx: 0, results: [], shownAt: Date.now(), result: null };
+    go('est');
+  }
+
+  /** 選択肢（A は数、B は区分 id。null＝わからない）を受けて即判定。再出題はしない */
+  function estPick(value) {
+    var api = estApi();
+    var m = ctx.est;
+    if (!api || !m || m.phase !== 'ask') return;
+    var item = m.items[m.idx];
+    if (!item) return;
+    var unknown = (value === null || value === undefined);
+    var ok = !unknown && value === item.answer;
+    var ms = Math.max(0, Date.now() - (m.shownAt || Date.now()));
+    try {
+      api.saveRec(api.recordAnswer(api.loadRec(), item, { ok: ok, unknown: unknown }, ms));
+    } catch (e) { /* 記録に失敗しても進行は止めない */ }
+    m.results[m.idx] = { ok: ok, unknown: unknown, pick: unknown ? null : value, ms: ms };
+    m.result = m.results[m.idx];
+    m.phase = 'reveal';
+    go('est');
+    if (ok && typeof setTimeout === 'function') {
+      var idx = m.idx;
+      memoTimer = setTimeout(function () {
+        memoTimer = null;
+        if (ctx.view === 'est' && ctx.est === m && m.idx === idx && m.phase === 'reveal') estNext();
+      }, PICK_AUTO_MS);
+    }
+  }
+
+  /** 次の問いへ。最後なら終了画面（このときだけ「今日やった」に数える） */
+  function estNext() {
+    clearMemoTimer();
+    var m = ctx.est;
+    if (!m) return;
+    var n = m.idx + 1;
+    if (n < m.items.length) {
+      m.idx = n;
+      m.phase = 'ask';
+      m.result = null;
+      m.shownAt = Date.now();
+    } else {
+      m.phase = 'done';
+      markActive();
+    }
+    go('est');
+  }
+
   /** pf の note（本人の自作メモ）を ctx.memo.input.note から読んで永続化する */
   function memoPersistNoteIfAny(api, item, state) {
     var m = ctx.memo;
@@ -616,6 +819,7 @@ PD.app = (function () {
 
   /** 次の item へ（無ければ phase 'done'） */
   function memoNext() {
+    clearMemoTimer();
     var m = ctx.memo;
     if (!m) return;
     var nextIdx = ((typeof m.idx === 'number') ? m.idx : 0) + 1;
@@ -706,7 +910,12 @@ PD.app = (function () {
     }
     var lt = ctx.state && ctx.state.counters && ctx.state.counters.liveToday;
     var liveN = (lt && lt.date === today && typeof lt.n === 'number') ? lt.n : 0;
-    return { memo: memoInfo, drill: { committedToday: committedToday }, live: { n: liveN, max: 3 } };
+    var estN = 0;
+    var eapi = estApi();
+    if (has(eapi, 'loadRec') && has(eapi, 'dailyN')) {
+      try { estN = eapi.dailyN(eapi.loadRec(), today); } catch (e) { estN = 0; }
+    }
+    return { memo: memoInfo, est: { n: estN, max: has(eapi, 'loadRec') ? eapi.SESSION_N : 10 }, drill: { committedToday: committedToday }, live: { n: liveN, max: 3 } };
   }
 
   // ---- トースト ----
@@ -743,8 +952,17 @@ PD.app = (function () {
     memoAnswer: memoAnswer,
     memoGrade: memoGrade,
     memoNext: memoNext,
+    memoPick: memoPick,
     memoFinish: memoFinish,
+    estOpen: estOpen,
+    estSelect: estSelect,
+    estStart: estStart,
+    estPick: estPick,
+    estNext: estNext,
+    estQuick: estQuick,
     todayPlan: todayPlan,
+    tabState: tabState,
+    guideOpen: guideOpen,
     // 契約外（結合・検証用）
     reload: reload,
     guideSeen: guideSeen,
