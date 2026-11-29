@@ -15,10 +15,10 @@ function normalizePass(p) {
   return String(p == null ? '' : p).trim().toLowerCase();
 }
 
-/** 記事配列 → PD.notesEnc 相当のオブジェクト。opts.iter はテスト用（既定 600000） */
+/** 記事配列 → PD.notesEnc 相当のオブジェクト。opts.iter はテスト用（既定 600000）。opts.salt（Buffer か base64）を渡すと、そのソルトで鍵を導く（IV は毎回新しい） */
 function encrypt(articles, passphrase, opts) {
   var iter = (opts && opts.iter) || ITER;
-  var salt = crypto.randomBytes(16);
+  var salt = (opts && opts.salt) ? (Buffer.isBuffer(opts.salt) ? opts.salt : Buffer.from(String(opts.salt), 'base64')) : crypto.randomBytes(16);
   var iv = crypto.randomBytes(12);
   var key = crypto.pbkdf2Sync(normalizePass(passphrase), salt, iter, 32, 'sha256');
   var cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
@@ -60,6 +60,17 @@ function toFileText(enc) {
   ].join('\n');
 }
 
+/** 合言葉を読む（PD_NOTES_PASS か private/passphrase.txt の1行目）。無ければ null */
+function readPass() {
+  var pass = process.env.PD_NOTES_PASS;
+  if (!pass) {
+    var pp = path.join(ROOT, 'private', 'passphrase.txt');
+    if (!fs.existsSync(pp)) return null;
+    pass = fs.readFileSync(pp, 'utf8').split(/\r?\n/)[0];
+  }
+  return pass;
+}
+
 function main() {
   var srcPath = path.join(ROOT, 'private', 'notes-src.json');
   var pass = process.env.PD_NOTES_PASS;
@@ -82,6 +93,6 @@ function main() {
   console.log('js/notes.enc.js を作成：記事 ' + got.length + ' 件・' + fs.statSync(outPath).size + ' バイト・検算OK');
 }
 
-module.exports = { encrypt: encrypt, decrypt: decrypt, toFileText: toFileText, normalizePass: normalizePass, ITER: ITER };
+module.exports = { encrypt: encrypt, decrypt: decrypt, toFileText: toFileText, normalizePass: normalizePass, readPass: readPass, ITER: ITER };
 
 if (require.main === module) main();

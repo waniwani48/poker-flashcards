@@ -54,6 +54,21 @@ PD.est = (function () {
     return null;
   }
 
+  var GROUP_RANK = { defend: 0, attack: 1 };
+  var POS_RANK = { utg: 0, hj: 1, co: 2, btn: 3, sb: 4 };
+
+  /** 登録簿の並べ替え（コピー）：受ける側→攻める側（group 順）、同じグループでは BB 側の場面→オープン側、その中で UTG→HJ→CO→BTN→SB。同順位は登録順 */
+  function orderedSits() {
+    var list = SITUATIONS.map(function (s, i) {
+      var pos = 9;
+      String(s.id).split('_').forEach(function (t) { if (POS_RANK[t] !== undefined) pos = POS_RANK[t]; });
+      var g = GROUP_RANK[s.group];
+      return { s: s, i: i, g: g === undefined ? 5 : g, fam: String(s.id).indexOf('bb_') === 0 ? 0 : 1, pos: pos };
+    });
+    list.sort(function (a, b) { return (a.g - b.g) || (a.fam - b.fam) || (a.pos - b.pos) || (a.i - b.i); });
+    return list.map(function (x) { return x.s; });
+  }
+
   function alphaOf(size) {
     var t = PD.memo && PD.memo.ALPHA_MEMO;
     return (t && typeof t[size] === 'number') ? t[size] : ALPHA_FALLBACK[size];
@@ -512,7 +527,7 @@ PD.est = (function () {
     var seen = {};
     var st = (rec && rec.stats) || {};
     Object.keys(st).forEach(function (k) { if (num(st[k] && st[k].n) > 0) seen[k.split('|')[0]] = true; });
-    return SITUATIONS.filter(function (s) { return seen[s.id]; }).map(function (s) { return s.id; });
+    return orderedSits().filter(function (s) { return seen[s.id]; }).map(function (s) { return s.id; });
   }
 
   function levelOf(n, pct) {
@@ -725,6 +740,7 @@ PD.est = (function () {
     BOARD_CLASSES: BOARD_CLASSES,
     SIZES: SIZES,
     sitById: sitById,
+    orderedSits: orderedSits,
     alphaOf: alphaOf,
     weightedCombos: weightedCombos,
     breakdown: breakdown,

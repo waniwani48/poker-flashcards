@@ -500,8 +500,13 @@ PD.ui.guide = (function () {
     if (msg) msg.textContent = '開いています…';
     return Promise.resolve().then(function () { return n.unlock(pass); }).catch(function () { return false; }).then(function (ok) {
       if (ok) {
-        if (typeof ctx.go === 'function') ctx.go('guide');
-        return true;
+        // 追加レンジも同じ鍵で開く（失敗しても解錠は有効）
+        var rx = PD.rangesX;
+        var q = (rx && typeof rx.restore === 'function') ? Promise.resolve().then(function () { return rx.restore(); }).catch(function () { return false; }) : Promise.resolve(false);
+        return q.then(function () {
+          if (typeof ctx.go === 'function') ctx.go('guide');
+          return true;
+        });
       }
       busy(false);
       if (msg) msg.textContent = '合言葉が違います。もう一度入れてください。';
@@ -533,6 +538,7 @@ PD.ui.guide = (function () {
         tryUnlock(rootEl, ctx);
       } else if (act === 'notes-lock') {
         if (PD.notes && typeof PD.notes.lock === 'function') PD.notes.lock();
+        if (PD.rangesX && typeof PD.rangesX.unload === 'function') PD.rangesX.unload();
         if (typeof ctx.go === 'function') ctx.go('guide');
       } else if (act === 'guide-back') {
         if (typeof ctx.go === 'function') ctx.go('guide');

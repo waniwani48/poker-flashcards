@@ -349,11 +349,26 @@ PD.app = (function () {
     }).catch(function () { /* 何も出さない */ });
   }
 
+  /** 追加レンジ（PD.rangesX）を保存済みの鍵で取り込む。成功したら home／est（開始画面だけ）／map を描き直す。出題中は描き直さない */
+  function restoreRanges() {
+    var x = PD.rangesX;
+    if (!x || typeof x.available !== 'function' || !x.available() || typeof x.restore !== 'function') return;
+    var p;
+    try { p = x.restore(); } catch (e) { return; }
+    if (!p || typeof p.then !== 'function') return;
+    p.then(function (ok) {
+      if (!ok) return;
+      var v = ctx.view;
+      if (v === 'home' || v === 'map' || (v === 'est' && ctx.est && ctx.est.phase === 'setup')) go(v);
+    }).catch(function () { /* 何も出さない */ });
+  }
+
   function init() {
     reload();
     clearDrill();
     bindNav();
     restoreNotes();
+    restoreRanges();
     var seen = !!(ctx.state && ctx.state.settings && ctx.state.settings.guideSeenAt);
     var hasLog = Array.isArray(ctx.log) && ctx.log.length > 0;
     if (!seen && !hasLog && PD.ui.guide && typeof PD.ui.guide.render === 'function') {

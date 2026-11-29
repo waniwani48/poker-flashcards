@@ -13,6 +13,7 @@ PD.notes = (function () {
 
   var KEY = 'pd_notes_key_v1';
   var articles = null; // 復号済みの記事配列。未解錠は null
+  var lastRaw = null;  // 解錠直後の鍵（保存できない環境でも、同じ鍵で作った別の暗号文を開くため）
 
   function enc() { return PD.notesEnc || null; }
 
@@ -82,6 +83,7 @@ PD.notes = (function () {
         return decryptWith(raw, e);
       }).then(function (arr) {
         articles = arr;
+        lastRaw = raw;
         saveKey(bytesToB64(raw));
         return true;
       });
@@ -116,12 +118,29 @@ PD.notes = (function () {
     return null;
   }
 
-  function lock() { articles = null; clearKey(); }
+  /**
+   * 同じ鍵（同じ salt・iter）で作った別の暗号文 { iv, ct } を開いて JSON を返す。保存済みの鍵、無ければ解錠直後の鍵を使う。
+   * 鍵が無い・合わないときは Promise が拒否される（保存済みの鍵は消さない）
+   */
+  function decryptOther(e) {
+    return Promise.resolve().then(function () {
+      var sb = subtle();
+      if (!sb || !e || !e.iv || !e.ct) throw new Error('unavailable');
+      var saved = loadKey();
+      var raw = saved ? b64ToBytes(saved) : lastRaw;
+      if (!raw) throw new Error('no key');
+      return sb.importKey('raw', raw, { name: 'AES-GCM' }, false, ['decrypt']).then(function (k) {
+        return sb.decrypt({ name: 'AES-GCM', iv: b64ToBytes(e.iv) }, k, b64ToBytes(e.ct));
+      });
+    }).then(function (buf) { return JSON.parse(new TextDecoder('utf-8').decode(buf)); });
+  }
+
+  function lock() { articles = null; lastRaw = null; clearKey(); }
 
   return {
     KEY: KEY,
     available: available, count: count, unlock: unlock, restore: restore,
-    isUnlocked: isUnlocked, list: list, get: get, lock: lock
+    isUnlocked: isUnlocked, list: list, get: get, lock: lock, decryptOther: decryptOther
   };
 })();
 

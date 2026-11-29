@@ -56,8 +56,10 @@ PD.ui.est = (function () {
 
   function setupHtml(m) {
     var api = estApi();
-    var sits = api ? api.SITUATIONS : [];
+    var sits = api ? (typeof api.orderedSits === 'function' ? api.orderedSits() : api.SITUATIONS) : [];
     var sel = (m && m.sel) || (sits[0] && sits[0].id);
+    // 登録簿に無い選択（鍵を消した後など）は先頭に寄せる。おまかせはそのまま
+    if (api && sel !== api.RANDOM_SEL && !api.sitById(sel)) sel = sits[0] && sits[0].id;
     function chip(id, label) {
       var on = id === sel;
       return '<button type="button" class="pd-chip pd-est-chip' + (on ? ' on' : '') + '" data-act="sel" data-v="' + esc(id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(label) + '</button>';
@@ -68,7 +70,7 @@ PD.ui.est = (function () {
     sits.forEach(function (s) {
       var g = s.group || 'other';
       if (!byGroup[g]) { byGroup[g] = []; groups.push(g); }
-      byGroup[g].push(chip(s.id, s.label));
+      byGroup[g].push(chip(s.id, s.short || s.label)); // 15件でも並ぶよう短い呼び名（長い正式名は出題画面で出る）
     });
     var rnd = api ? api.RANDOM_SEL : 'random';
     var blocks = groups.map(function (g) {

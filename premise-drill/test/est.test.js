@@ -88,6 +88,47 @@ module.exports = {
     } finally { REG.pop(); }
     assert.strictEqual(E.SITUATIONS.length, 7);
 
+    // ---- 登録簿があとから増減しても動く（grid のシチュエーションを足す／外す） ----
+    PD.rangeData.tx_grid = { v: 1, grid: new Array(170).join('M').slice(0, 100) + new Array(70).join('C'), updatedAt: '2026-11-01', source: 't' };
+    REG.push({ id: 'tx_sit', label: 'テスト追加', short: 'テスト追加', role: 'defend', group: 'defend', extra: true, source: { kind: 'grid', key: 'tx_grid', weights: { C: 1, M: 0.5 } } });
+    try {
+      assert.ok(E.sitById('tx_sit') && E.weightedCombos('tx_sit') > 0, '足したシチュエーションが読める');
+      var xs = E.buildSession('tx_sit', 4, mulberry(5));
+      assert.ok(xs.length === 4 && xs.every(function (x) { return x.sit === 'tx_sit'; }), '足した grid で出題を作れる');
+      var rs = E.buildSession('random', 60, mulberry(6));
+      assert.ok(rs.some(function (x) { return x.sit === 'tx_sit'; }), 'おまかせの対象に入る');
+      assert.ok(E.orderedSits().indexOf(E.sitById('tx_sit')) >= 0, '並べ替えにも出る');
+      // 記録（足したものと、登録簿に無い id）
+      var recX = { v: 1, sel: 'tx_sit', stats: {}, daily: { date: '', n: 0 } };
+      recX = E.recordAnswer(recX, xs[0], { ok: true }, 1000, '2026-11-29');
+      assert.ok(E.recSits(recX).indexOf('tx_sit') >= 0, '記録のある場面に出る');
+    } finally { REG.pop(); delete PD.rangeData.tx_grid; }
+    assert.strictEqual(E.SITUATIONS.length, 7, '外すと元に戻る');
+    assert.strictEqual(E.sitById('tx_sit'), null, '外すと選べない');
+    // 外した後も、記録の id が残っていて落ちない（鍵を消した後・友達の端末）
+    var ghost = { v: 1, sel: 'tx_sit', stats: { 'tx_sit|A|pairPlus|mid': { n: 5, ok: 2, unknown: 0, ms: 9000 }, 'tx_sit|B|draw|low': { n: 3, ok: 3, unknown: 0, ms: 3000 }, 'bb_call_btn|A|draw|mid': { n: 4, ok: 4, unknown: 0, ms: 4000 } }, daily: { date: '', n: 0 } };
+    assert.doesNotThrow(function () {
+      assert.deepStrictEqual(E.recSits(ghost), ['bb_call_btn'], '登録簿に無い id は選べない');
+      var md = E.mapData(ghost, 'all');
+      assert.ok(md.total === 12 && md.rows.length === 6, '地図は記録を消さずに数える');
+      assert.doesNotThrow(function () { E.mapData(ghost, 'tx_sit'); E.catSummary(ghost); E.lineBlocked('tx_sit'); E.hasRecords(ghost); });
+      assert.strictEqual(E.catSummary(ghost).length, 6);
+      var out = E.recordAnswer(ghost, E.buildSession('bb_call_btn', 1, mulberry(1))[0], { ok: true }, 500, '2026-11-29');
+      assert.strictEqual(out.stats['tx_sit|A|pairPlus|mid'].n, 5, '登録簿に無い id の記録は消えない');
+      assert.ok(E.buildSession('tx_sit', 2, mulberry(2)).every(function (x) { return x.sit === REG[0].id; }), '無い id を指定しても先頭で出題できる');
+    });
+    // 並べ方：受ける側が先、同じグループは UTG→HJ→CO→BTN→SB
+    var ord = E.orderedSits().map(function (x) { return x.id; });
+    assert.deepStrictEqual(ord, ['bb_call_btn', 'bb_3bet_btn', 'utg_open', 'hj_open', 'co_open', 'btn_open', 'sb_open']);
+    var defendFirst = REG.slice();
+    REG.length = 0;
+    ['sb_open', 'bb_3bet_co', 'bb_call_sb', 'utg_open', 'bb_call_utg', 'bb_call_btn'].forEach(function (id) {
+      REG.push({ id: id, label: id, short: id, role: /call/.test(id) ? 'defend' : 'attack', group: /call/.test(id) ? 'defend' : 'attack', source: { kind: 'grid', key: 'btn_open_25', weights: { R: 1 } } });
+    });
+    assert.deepStrictEqual(E.orderedSits().map(function (x) { return x.id; }), ['bb_call_utg', 'bb_call_btn', 'bb_call_sb', 'bb_3bet_co', 'utg_open', 'sb_open'], '15件でも受ける側→攻める側、UTG→SB');
+    REG.length = 0;
+    defendFirst.forEach(function (x) { REG.push(x); });
+
     // ---- 検算値（bb_call_btn・同梱の初期レンジ表） ----
     var CATS = ['pairPlus', 'draw', 'aHigh', 'kHigh', 'rest'];
     var CHECKS = [
