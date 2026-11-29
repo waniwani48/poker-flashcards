@@ -56,6 +56,43 @@ PD.rangeData = {
     source: 'Own アプリの RFI 表（SB 3.0bb）を転記。リンプとの混合を 0.5 で概算'
   },
   // シチュエーション登録簿。1件足せば見積もりの開始画面・出題・記録にそのまま出る。
+  // ---- 3ベット・4ベットの場面（暗記の「残るハンド」用。4 状態：'call'|'raise'|'mix'|'fold'。cells に無いハンドは 'fold'）----
+  // 2026-11-04 に同じ量子化で起こしたもの（fold が 50% 以上 → fold／raise と call が共に 25% 以上 → mix／残りは多い方）。頻度の数値は持たない。
+  // その場面にたどり着くハンドだけが対象。たどり着く重みは PD.rangeData.nodes の reach で別に掛ける。
+  btn_vs_bb3bet_13: {
+    v: 1,
+    cells: {
+    'AA': 'raise', 'KK': 'raise', 'QQ': 'raise', 'JJ': 'raise', 'AKs': 'raise', 'AKo': 'raise',
+    'TT': 'mix', 'AQs': 'mix', 'A8s': 'mix', 'A7s': 'mix', 'K9s': 'mix', 'AQo': 'mix', 'KQo': 'mix', 'AJo': 'mix',
+    '99': 'call', '88': 'call', '77': 'call', '66': 'call', 'AJs': 'call', 'ATs': 'call', 'A9s': 'call', 'A5s': 'call',
+    'KQs': 'call', 'KJs': 'call', 'KTs': 'call', 'K6s': 'call', 'QJs': 'call', 'QTs': 'call', 'JTs': 'call'
+    },
+    updatedAt: '2026-11-04',
+    source: 'BTN 2.5bb オープン → BB 3ベット 13bb に BTN が応答（4状態・頻度なし）。レイズ 6／コール 15／混合 8 セル'
+  },
+  bb_vs_btn4bet_27: {
+    v: 1,
+    cells: {
+    'KK': 'raise', 'QQ': 'raise', 'JJ': 'raise', 'AKs': 'raise', 'AQs': 'raise', 'A5s': 'raise', 'A4s': 'raise', 'AKo': 'raise',
+    'AA': 'mix', 'TT': 'mix', '99': 'mix', 'KQs': 'mix', 'AQo': 'mix',
+    '88': 'call', '77': 'call', '66': 'call', '55': 'call', 'AJs': 'call', 'ATs': 'call', 'A3s': 'call', 'A2s': 'call',
+    'KJs': 'call', 'KTs': 'call', 'K7s': 'call', 'K6s': 'call', 'K5s': 'call', 'K4s': 'call', 'JTs': 'call', 'J9s': 'call',
+    'T9s': 'call', 'T8s': 'call', '98s': 'call', '97s': 'call', '87s': 'call', '86s': 'call', '76s': 'call', '75s': 'call', '65s': 'call', '54s': 'call'
+    },
+    updatedAt: '2026-11-04',
+    source: 'BB 3ベット 13bb → BTN 4ベット 27bb に BB が応答（4状態・頻度なし）。レイズ（ジャム）8／コール 26／混合 5 セル。BB が 3ベットに回す頻度の低いハンドも載っているので、必ず reach を掛けて使う'
+  },
+
+  // ---- 場面の登録簿（暗記の「残るハンド」用）----
+  // states＝その場面での応答（cells。bb_vs_btn_25 の '3bet' は 'raise' と同じ意味）。
+  // reach＝その場面にたどり着く重み。null は全ハンド 1。grid は文字→重み、cells は状態→重み。
+  // raiseLabel＝この場面でのレイズの呼び名。
+  nodes: [
+    { id: 'bb_vs_open', label: 'BTN のオープンに BB で直面', states: 'bb_vs_btn_25', reach: null, raiseLabel: '3ベット' },
+    { id: 'btn_vs_3bet', label: 'BB の 3ベットに BTN で直面', states: 'btn_vs_bb3bet_13', reach: { kind: 'grid', key: 'btn_open_25', weights: { R: 1, M: 0.5 } }, raiseLabel: '4ベット' },
+    { id: 'bb_vs_4bet', label: 'BTN の 4ベットに BB で直面', states: 'bb_vs_btn4bet_27', reach: { kind: 'cells', key: 'bb_vs_btn_25', weights: { '3bet': 1, mix: 0.5 } }, raiseLabel: 'ジャム' }
+  ],
+
   // source.kind='cells'：PD.rangeData[key].cells を状態→重みで読む（key が bb_vs_btn_25 のときは設定画面の上書きを優先）。
   // source.kind='grid'：PD.rangeData[key].grid（169文字）を文字→重みで読む。id は記録のキーなので変えない。
   situations: [

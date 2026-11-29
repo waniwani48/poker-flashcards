@@ -696,8 +696,9 @@ PD.app = (function () {
     var api = memoApi();
     var item = memoCurrentItem();
     if (!m || !api || !item || kindOfMemoItem(item) !== 'pick' || m.phase !== 'ask' || !item.card) return;
-    var unknown = (value === null || value === undefined || !isFinite(Number(value)));
-    var pick = unknown ? null : Number(value);
+    var isText = typeof item.card.a === 'string';
+    var unknown = (value === null || value === undefined || (isText ? false : !isFinite(Number(value))));
+    var pick = unknown ? null : (isText ? String(value) : Number(value));
     var ok = !unknown && pick === item.card.a;
     var today = todayStr();
     if (!item.retry) {
@@ -717,7 +718,7 @@ PD.app = (function () {
     m.phase = 'reveal';
     go('memo');
     if (!unknown) buzz(ok);
-    if (ok && pref('estAutoNext') && typeof setTimeout === 'function') {
+    if (ok && !item.card.map && !item.card.hand && pref('estAutoNext') && typeof setTimeout === 'function') {
       var idx = m.idx;
       memoTimer = setTimeout(function () {
         memoTimer = null;

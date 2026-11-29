@@ -21,7 +21,7 @@ if (typeof require === 'function') {
 PD.ui.memo = (function () {
   'use strict';
 
-  var DECK_LABEL = { pick: 'レンジ内訳（タップ）', alpha: '必要フォールド%（α）', anchor: 'レンジ内訳（まとめて・テスト）', pf: 'プリフロップの境界', eqgap: 'EQ差', board: 'ボード' };
+  var DECK_LABEL = { pick: 'レンジ内訳（タップ）', hands: '残るハンド（タップ）', alpha: '必要フォールド%（α）', anchor: 'レンジ内訳（まとめて・テスト）', pf: 'プリフロップの境界', eqgap: 'EQ差', board: 'ボード' };
   var CLS_ORDER_FALLBACK = ['dry_high', 'bw_sd', 'mid', 'low', 'paired', 'mono', 'trips'];
   var CLS_LABEL_FALLBACK = {
     dry_high: 'ドライ・ハイ', bw_sd: 'ブロードウェイSD', mid: 'ミドル', low: 'ロー',
@@ -414,6 +414,74 @@ PD.ui.memo = (function () {
     return (r && typeof r === 'object' && 'pick' in r) ? r : null;
   }
 
+  var BUCKET_NAME = { pocket: 'ポケット', ace: 'Aハイ', king: 'Kハイ', rest: '残り（Q以下）' };
+
+  function hm() { return (PD && PD.handmap) || null; }
+
+  function cellsHtml(cells, label) {
+    return '<div class="pd-hm-grid" role="img" aria-label="' + esc(label) + '">' + cells.join('') + '</div>';
+  }
+
+  /** card.map：聞かれたバケツを光らせるレンジ表＋ハンドの行 */
+  function mapHtml(card) {
+    var h = hm();
+    if (!h || !card.map) return '';
+    var mp = card.map;
+    var v;
+    try { v = h.bucketView(mp.node, mp.action, mp.bucket); } catch (e) { return ''; }
+    var cells = v.cells.map(function (c) {
+      return '<span class="pd-hm-cell" data-kind="' + c.kind + '"' + (c.part ? ' data-part="1"' : '') + '>' +
+        (c.kind === 'none' ? '' : esc(c.hand)) + '</span>';
+    });
+    var full = [];
+    var part = [];
+    v.hands.forEach(function (x) { (x.part ? part : full).push(x.hand); });
+    // 見出しの％はカードの正解（覚える値）。数えた値と違うときだけ「丸める前」を添える
+    var raw = Math.round(v.pct);
+    var shown = (typeof card.a === 'number') ? card.a : raw;
+    var mpNode = h.nodeById(mp.node);
+    var awayLabel = (mp.action === 'call' ? ((mpNode && mpNode.raiseLabel) || 'レイズ') : 'コール') + 'に回る';
+    var line = (BUCKET_NAME[mp.bucket] || mp.bucket) + ' ' + shown + '%' + (shown !== raw ? '（丸める前 ' + raw + '）' : '') + '：';
+    var fullText = full.length ? h.handsText(full) : '';
+    var partText = part.length ? h.handsText(part) : '';
+    if (!fullText && !partText) line += 'なし';
+    else line += fullText + (partText ? (fullText ? '／' : '') + '一部：' + partText : '');
+    var out = cellsHtml(cells, 'レンジ表') +
+      '<ul class="pd-hm-legend pd-small">' +
+        '<li data-k="hit">聞かれた部分</li>' +
+        '<li data-k="in">そのほかの残るハンド</li>' +
+        '<li data-k="away">' + esc(awayLabel) + '</li>' +
+        '<li data-k="part">一部だけ</li>' +
+      '</ul>' +
+      '<p class="pd-hm-hands pd-small">' + esc(line) + '</p>';
+    if (v.away.length) {
+      out += '<p class="pd-hm-hands pd-small">' + esc(awayLabel + '：' + h.handsText(v.away)) + '</p>';
+    }
+    return '<div class="pd-hm">' + out + '</div>';
+  }
+
+  /** card.hand：アクション別のレンジ表（聞かれたハンドを太枠） */
+  function handViewHtml(card) {
+    var h = hm();
+    if (!h || !card.hand) return '';
+    var v;
+    try { v = h.handView(card.node, card.hand); } catch (e) { return ''; }
+    var cells = v.cells.map(function (c) {
+      return '<span class="pd-hm-cell" data-state="' + c.state + '"' + (c.target ? ' data-target="1"' : '') + '>' +
+        (c.state === 'none' ? '' : esc(c.hand)) + '</span>';
+    });
+    var node = h.nodeById(card.node);
+    var out = cellsHtml(cells, 'レンジ表') +
+      '<ul class="pd-hm-legend pd-small">' +
+        '<li data-s="call">コール</li>' +
+        '<li data-s="raise">' + esc(node ? node.raiseLabel : 'レイズ') + '</li>' +
+        '<li data-s="mix">混合</li>' +
+        '<li data-s="fold">フォールド</li>' +
+      '</ul>' +
+      '<p class="pd-hm-hands pd-small">' + esc(card.hand) + '（太枠）：' + esc(v.state === 'mix' ? 'コールと ' + (node ? node.raiseLabel : 'レイズ') + ' の混合' : v.label) + '</p>';
+    return '<div class="pd-hm">' + out + '</div>';
+  }
+
   /** 中（問い・答え合わせ）。選択肢は下の固定部分（pickDock）にある */
   function pickHtml(m, item, revealed) {
     var card = (item && item.card) || {};
@@ -425,10 +493,14 @@ PD.ui.memo = (function () {
     );
     if (res) {
       if (res.unknown) {
-        out += '<p class="pd-memo-expect-line">答え：<span class="pd-mono">' + esc(card.a) + '%</span></p>';
+        out += typeof card.a === 'string'
+          ? '<p class="pd-memo-expect-line">答え：<span>' + esc(card.a) + '</span></p>'
+          : '<p class="pd-memo-expect-line">答え：<span class="pd-mono">' + esc(card.a) + '%</span></p>';
       } else {
         out += '<p class="pd-memo-verdict" data-ok="' + (res.ok ? '1' : '0') + '">' + (res.ok ? '○ 正解' : '× 不正解') + '</p>';
       }
+      if (card.map) out += mapHtml(card);
+      else if (card.hand) out += handViewHtml(card);
       if (card.note) out += '<p class="pd-memo-mnemo pd-small">覚え方：' + esc(card.note) + '</p>';
     }
     return out;
@@ -439,6 +511,7 @@ PD.ui.memo = (function () {
     var card = (item && item.card) || {};
     var res = revealed ? pickRes(m) : null;
     var opts = Array.isArray(card.opts) ? card.opts : [];
+    var isText = typeof card.a === 'string';
     var btns = opts.map(function (v) {
       var state = '';
       var mark = '';
@@ -447,13 +520,13 @@ PD.ui.memo = (function () {
         else if (!res.unknown && v === res.pick) { state = 'wrong'; mark = '<span class="pd-memo-opt-mark" aria-hidden="true">×</span>'; }
       }
       return (
-        '<button type="button" class="pd-memo-opt pd-mono" data-act="opt" data-v="' + esc(v) + '"' +
+        '<button type="button" class="pd-memo-opt ' + (isText ? 'pd-memo-opt-text' : 'pd-mono') + '" data-act="opt" data-v="' + esc(v) + '"' +
           (state ? ' data-state="' + state + '"' : '') + (revealed ? ' disabled' : '') + '>' +
           esc(v) + mark +
         '</button>'
       );
     }).join('');
-    return '<div class="pd-q-opts pd-memo-opts" role="group" aria-label="選択肢（%）">' + btns + '</div>';
+    return '<div class="pd-q-opts pd-memo-opts" role="group" aria-label="' + (isText ? '選択肢' : '選択肢（%）') + '">' + btns + '</div>';
   }
 
   function pickTop(m) {
@@ -650,7 +723,10 @@ PD.ui.memo = (function () {
     var m = ctx && ctx.memo;
     if (!m) return;
     if (act === 'opt') {
-      callIf(ctx.memoPick, [Number(btn && btn.getAttribute('data-v'))]);
+      var raw = btn && btn.getAttribute('data-v');
+      var cur0 = currentItem(m);
+      var textCard = cur0 && cur0.card && typeof cur0.card.a === 'string';
+      callIf(ctx.memoPick, [textCard ? String(raw) : Number(raw)]);
     } else if (act === 'unknown') {
       callIf(ctx.memoPick, [null]);
     } else if (act === 'pick-next') {

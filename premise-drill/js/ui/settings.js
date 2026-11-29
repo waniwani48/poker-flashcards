@@ -49,6 +49,7 @@ PD.ui.settings = (function () {
   var RANGE_CLEAR_CONFIRM = 'レンジ表の自分の編集を消して、同梱の初期値に戻します。\n本当に戻しますか？';
   var MEMO_DECKS = [
     { id: 'pick', label: 'レンジ内訳（タップ）' },
+    { id: 'hands', label: '残るハンド（タップ）' },
     { id: 'alpha', label: '必要フォールド%（α）' },
     { id: 'anchor', label: 'レンジ内訳（まとめて・テスト）' },
     { id: 'eqgap', label: 'EQ差' },

@@ -190,8 +190,8 @@ module.exports = {
       assert.ok(css.indexOf('outline: none') < 0 && css.indexOf('outline: 0') < 0, 'フォーカス表示を消さない');
       var idx = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
       var sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-      assert.ok(idx.indexOf('css/ui-est.css?v=28') >= 0 && idx.indexOf('js/est.js?v=28') >= 0 && idx.indexOf('js/ui/est.js?v=28') >= 0);
-      assert.ok(sw.indexOf("'./css/ui-est.css'") >= 0 && sw.indexOf("'./js/est.js'") >= 0 && sw.indexOf("'./js/ui/est.js'") >= 0 && sw.indexOf("var V = '28'") >= 0);
+      assert.ok(idx.indexOf('css/ui-est.css?v=29') >= 0 && idx.indexOf('js/est.js?v=29') >= 0 && idx.indexOf('js/ui/est.js?v=29') >= 0);
+      assert.ok(sw.indexOf("'./css/ui-est.css'") >= 0 && sw.indexOf("'./js/est.js'") >= 0 && sw.indexOf("'./js/ui/est.js'") >= 0 && sw.indexOf("var V = '29'") >= 0);
       void home;
     } finally {
       globalThis.setTimeout = realSet;

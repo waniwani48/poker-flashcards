@@ -7,6 +7,7 @@ var PD = root.PD = root.PD || {};
 
 var memoCardsDep = PD.cards || (typeof require === 'function' ? require('./cards') : null);
 var memoWizardDep = PD.wizard || (typeof require === 'function' ? require('./wizard') : null);
+if (!PD.handmap && typeof require === 'function') { try { require('./handmap'); } catch (e) { /* handmap が無くても hands 以外は動く */ } }
 
 PD.memo = (function (cardsDep, wizardDep) {
   'use strict';
@@ -34,9 +35,9 @@ PD.memo = (function (cardsDep, wizardDep) {
   var MEMO_INTERVALS = [1, 2, 4, 8, 16];
   var NEW_PER_DAY = 4;
   /** デッキごとの新規上限の上書き（タップ式は1問3秒ほどなので10枚。ただし grp 単位で、超える手前で止める） */
-  var NEW_PER_DAY_BY = { pick: 10 };
+  var NEW_PER_DAY_BY = { pick: 10, hands: 10 };
   /** 今日の分で先頭に置くデッキ → 残りの順 */
-  var DECK_ORDER = ['pick', 'alpha', 'anchor', 'eqgap', 'pf'];
+  var DECK_ORDER = ['pick', 'hands', 'alpha', 'anchor', 'eqgap', 'pf'];
   var BOARD_PER_DAY = 3;
 
   var FALLBACK_BOARDS = ['Ks7d5c', 'QsJd9c', 'Ts9h6c', '8h7d4c', 'Ah9h6c'];
@@ -67,7 +68,7 @@ PD.memo = (function (cardsDep, wizardDep) {
     anchor_air: [60, 50, 30, 10],
     anchor_3bp_bet: [20, 40, 15, 25],
     anchor_3bp_call: [30, 35, 25, 10],
-    anchor_4bp_call: [25, 15, 20, 40]
+    anchor_4bp_call: [25, 30, 10, 35]
   };
   /** reveal で出す「覚え方」（自作。答えを含むので問いの下には出さない） */
   var ANCHOR_NOTES = {
@@ -77,9 +78,9 @@ PD.memo = (function (cardsDep, wizardDep) {
     anchor_sd: '0・10・30 です。3枚つながるボードでは、これとは別に「ペア＋ドロー」が約13あります。',
     anchor_hi: 'アンカーの 23／18 から、ペアやドローに回るぶんを引いた値です。そのランクがボードに出たら 0 です。',
     anchor_air: '100 から、ペア以上（約40）とドローを引いた値です。つながるほど降りる原資が減ります（60→50→30→10）。33%ベットに30%降りるなら、T86 では原資を全部使って、やっと届きます。',
-    anchor_3bp_bet: 'Aハイ40には、バリュー（AK・AQ）とブラフ（A5s〜A2s）の両方が入ります。残り25はブラフの枠です。丸める前の値は 19／38／17／26 です。',
+    anchor_3bp_bet: 'Aハイ40には、バリュー（AK・AQ・AJs）とブラフ（A5s・A4s と、オフスートの一部）の両方が入ります。残り25はブラフの枠です。丸める前の値は 19／38／17／26 です。',
     anchor_3bp_call: '残りが 46→10 に減り、ポケットが倍になります。安いハンドではフォールドの負担を払えない形です。丸める前の値は 28／35／25／12 です。',
-    anchor_4bp_call: 'Aハイが15に減ります（AK・AQ・A5s はジャムに回って抜けます）。13→27bb は安いコールなので、スーテッドコネクターが残りの40に戻ります。ゲームツリーで変わる形です。丸める前の値は 26／17／20／37 です。'
+    anchor_4bp_call: 'Aハイ30は、AJs と AQo です（AK・AQs・A5s・A4s はジャムに回って抜けます）。残り35は、3ベットに混ぜたスーテッドコネクター（JTs〜54s）です。残るのは全部で13種類だけです。丸める前の値は 22／30／12／36 です。'
   };
   var ANCHOR_STEPS = [
     '①ペア以上は、ポケット13に、ボード1枚ごとのペア率を足した合計です（A は18、K〜9 は14、8〜5 は8、4以下は4）。',
@@ -93,17 +94,26 @@ PD.memo = (function (cardsDep, wizardDep) {
   var PICK_SITS = ['BB が BTN のオープンにコール', 'BB が BTN に 3ベット', 'BTN が BB の 3ベットにコール', 'BB が BTN の 4ベットにコール'];
   var PICK_SIT_NOTES = [
     '広い形です（13／23／18／46）。ほぼ半分が残りです。',
-    'ポラーの形です（20／40／15／25）。Aハイ40には、バリュー（AK・AQ）とブラフ（A5s〜A2s）の両方が入り、残り25はブラフの枠です。',
+    'ポラーの形です（20／40／15／25）。Aハイ40には、バリュー（AK・AQ・AJs）とブラフ（A5s・A4s と、オフスートの一部）の両方が入り、残り25はブラフの枠です。',
     '凝縮した形です（30／35／25／10）。残りが減って、ポケットが倍になります。安いハンドではフォールドの負担を払えません。',
-    '25／15／20／40 の形です。強い Aハイ はジャムに回って抜け、安いコールなのでスーテッドコネクターが残ります。ゲームツリーで変わる形です。'
+    '25／30／10／35 の形です（丸める前は 22／30／12／36）。残るのは13種類だけです。AA・TT・99（どれも一部）、AJs・AQo、KQs・KTs、スーテッドコネクター（JTs・T9s・98s・76s・65s・54s）。KK〜JJ・AK・AQs・A5s はジャムに回ります。'
   ];
   var PICK_SIT_IDS = ['call', 'bet3', 'call3', 'call4'];
+  /** バケツのカードが表に映す場面とアクション（PICK_SITS の順）。PD.rangeData.nodes の id */
+  var PICK_SIT_MAPS = [
+    { node: 'bb_vs_open', action: 'call' },
+    { node: 'bb_vs_open', action: 'raise' },
+    { node: 'btn_vs_3bet', action: 'call' },
+    { node: 'bb_vs_4bet', action: 'call' }
+  ];
+  /** 4つ目の場面は v29 で正解の数字が変わったので、ace／king／rest の id を変えて学習記録を新規に戻す */
+  var PICK_CALL4_RENAMED = { ace: true, king: true, rest: true };
   /** grp 1〜4：同じバケツを4シチュエーションで比べる。vals は [BBコール, BB 3bet, BTN 3betコール, BB 4betコール] */
   var PICK_BUCKETS = [
     { id: 'pocket', q: 'ポケットは自レンジの何%？', opts: [13, 20, 25, 30], vals: [13, 20, 30, 25] },
-    { id: 'ace', q: 'Aハイは自レンジの何%？', opts: [15, 23, 35, 40], vals: [23, 40, 35, 15] },
-    { id: 'king', q: 'Kハイは自レンジの何%？', opts: [15, 18, 20, 25], vals: [18, 15, 25, 20] },
-    { id: 'rest', q: '残り（Q以下）は自レンジの何%？', opts: [10, 25, 40, 46], vals: [46, 25, 10, 40] }
+    { id: 'ace', q: 'Aハイは自レンジの何%？', opts: [23, 30, 35, 40], vals: [23, 40, 35, 30] },
+    { id: 'king', q: 'Kハイは自レンジの何%？', opts: [10, 15, 18, 25], vals: [18, 15, 25, 10] },
+    { id: 'rest', q: '残り（Q以下）は自レンジの何%？', opts: [10, 25, 35, 46], vals: [46, 25, 10, 35] }
   ];
   /** grp 5〜9：すべて「BB が BTN のオープンにコール」。[id, 問い, 正解] */
   var PICK_CALL_GROUPS = [
@@ -139,9 +149,11 @@ PD.memo = (function (cardsDep, wizardDep) {
     var out = [];
     PICK_BUCKETS.forEach(function (b, bi) {
       PICK_SITS.forEach(function (sit, si) {
+        var sitId = PICK_SIT_IDS[si] + (si === 3 && PICK_CALL4_RENAMED[b.id] ? 'b' : '');
         out.push({
-          id: 'pick_' + b.id + '_' + PICK_SIT_IDS[si], deck: 'pick', kind: 'pick', grp: bi + 1,
-          sit: sit, q: b.q, opts: b.opts.slice(), a: b.vals[si], note: PICK_SIT_NOTES[si]
+          id: 'pick_' + b.id + '_' + sitId, deck: 'pick', kind: 'pick', grp: bi + 1,
+          sit: sit, q: b.q, opts: b.opts.slice(), a: b.vals[si], note: PICK_SIT_NOTES[si],
+          map: { node: PICK_SIT_MAPS[si].node, action: PICK_SIT_MAPS[si].action, bucket: b.id }
         });
       });
     });
@@ -156,8 +168,38 @@ PD.memo = (function (cardsDep, wizardDep) {
     return out;
   }
 
+  /** deck hands：「このハンドはどうする？」。grp 10・11・12 の順に新規が出る */
+  var HANDS_GROUPS = [
+    { grp: 10, node: 'bb_vs_4bet', hands: ['AA', 'QQ', 'TT', 'AKo', 'AQs', 'A5s', 'AJs', 'AQo', '76s', 'KQo'],
+      note: 'ジャムは KK〜JJ・AK・AQs と A5s・A4s です。AA・TT・AQo は、コールとジャムを混ぜます。コールで残るのは、AJs とスーテッドコネクターが中心です。' },
+    { grp: 11, node: 'btn_vs_3bet', hands: ['AA', 'JJ', 'TT', '99', '55', 'AKo', 'AQo', 'AJs', 'KQs', 'KJo'],
+      note: '4ベットは JJ 以上と AK です。TT・AQ・KQo・AJo は、コールと 4ベットを混ぜます。コールは 99〜66 と、スーテッドのブロードウェイが中心です。' },
+    { grp: 12, node: 'bb_vs_open', hands: ['TT', '99', '88', 'AJs', 'AJo', 'A5s', 'KQo', 'JTs', 'K2s', 'A6o'],
+      note: '3ベットは TT 以上・AJs 以上・AQo 以上・KQs と A5s が中心です。99 やスーテッドコネクターは、コールと 3ベットを混ぜます。' }
+  ];
+
+  function buildHandsCards() {
+    var out = [];
+    var hm = PD.handmap;
+    if (!hm) return out;
+    HANDS_GROUPS.forEach(function (g) {
+      var node = hm.nodeById(g.node);
+      if (!node) return;
+      g.hands.forEach(function (h) {
+        out.push({
+          id: 'pick_hand_' + g.node + '_' + h, deck: 'hands', kind: 'pick', grp: g.grp,
+          sit: node.label, q: h + ' はどうする？', hand: h, node: g.node,
+          opts: ['フォールド', 'コール', node.raiseLabel, '混合'],
+          a: hm.actionLabel(g.node, hm.stateOf(g.node, h)), note: g.note
+        });
+      });
+    });
+    return out;
+  }
+
   var DECKS = [
     { id: 'pick', label: 'レンジ内訳（タップ）' },
+    { id: 'hands', label: '残るハンド（タップ）' },
     { id: 'alpha', label: '必要フォールド%（α）' },
     { id: 'anchor', label: 'レンジ内訳（まとめて・テスト）' },
     { id: 'eqgap', label: 'EQ差' },
@@ -183,7 +225,7 @@ PD.memo = (function (cardsDep, wizardDep) {
     { id: 'anchor_air', deck: 'anchor', kind: 'text', q: '降りる原資（ペアもドローも無いハンド）は自レンジの何%？ K72 レインボー／T72 レインボー／T86 レインボー／987 2トーン の順に4つ', hint: '100 から、ペア以上とドローを引いた残りです。' },
     { id: 'anchor_3bp_bet', deck: 'anchor', kind: 'text', q: '3ベットポット：3ベットした側（BB vs BTN）のアンカーは？ ポケット／Aハイ／Kハイ／残り を5刻みで4つ', hint: 'ポラーの形です。バリューとブラフの両方が入るバケツがどれかを考えます。' },
     { id: 'anchor_3bp_call', deck: 'anchor', kind: 'text', q: '3ベットポット：3ベットにコールした側（BTN）のアンカーは？ ポケット／Aハイ／Kハイ／残り を5刻みで4つ', hint: '凝縮した形です。安いハンドでは3ベットにコールできません。' },
-    { id: 'anchor_4bp_call', deck: 'anchor', kind: 'text', q: '4ベットポット：4ベットにコールした側（BB、13→27bb）のアンカーは？ ポケット／Aハイ／Kハイ／残り を5刻みで4つ', hint: '強い Aハイ はジャムに回って抜けます。コール額が安いと、何が残るかを考えます。' },
+    { id: 'anchor_4bp_call', deck: 'anchor', kind: 'text', q: '4ベットポット：4ベットにコールした側（BB、13→27bb）のアンカーは？ ポケット／Aハイ／Kハイ／残り を5刻みで4つ', hint: '強い Aハイ と KK〜JJ はジャムに回って抜けます。3ベットに混ぜたハンドのうち、どれがコールで残るかを考えます。' },
 
     { id: 'eqgap_more', deck: 'eqgap', kind: 'lines', q: '暗記値より多く降りる（オーバーフォールドする）スポットを、すべて挙げてください（1行に1項目）。', hint: EQGAP_HINT },
     { id: 'eqgap_alpha', deck: 'eqgap', kind: 'lines', q: '暗記値どおりでよい（オーバーフォールドしない）のはどんなときか、すべて挙げてください（1行に1項目）。', hint: EQGAP_HINT },
@@ -199,6 +241,7 @@ PD.memo = (function (cardsDep, wizardDep) {
   ];
 
   buildPickCards().forEach(function (c) { CARDS.push(c); });
+  buildHandsCards().forEach(function (c) { CARDS.push(c); });
 
   var CARD_BY_ID = {};
   CARDS.forEach(function (c) { CARD_BY_ID[c.id] = c; });
@@ -307,7 +350,7 @@ PD.memo = (function (cardsDep, wizardDep) {
       version: 1,
       cards: {},
       daily: { date: null, done: 0, ok: 0, ng: 0, boardOk: 0, boardN: 0, finished: false },
-      decks: { pick: true, alpha: true, anchor: false, eqgap: true, pf: true, board: true },
+      decks: { pick: true, hands: true, alpha: true, anchor: false, eqgap: true, pf: true, board: true },
       migr: { v26: true }
     };
   }
@@ -330,6 +373,7 @@ PD.memo = (function (cardsDep, wizardDep) {
     if (!d || typeof d !== 'object') return base;
     return {
       pick: d.pick !== false,
+      hands: d.hands !== false,
       alpha: d.alpha !== false,
       anchor: d.anchor === true,
       eqgap: d.eqgap !== false,
@@ -471,7 +515,7 @@ PD.memo = (function (cardsDep, wizardDep) {
   }
 
   function limitNew(deckId, neu) {
-    return deckId === 'pick' ? takeNewByGrp(neu, newPerDay(deckId)) : neu.slice(0, newPerDay(deckId));
+    return (deckId === 'pick' || deckId === 'hands') ? takeNewByGrp(neu, newPerDay(deckId)) : neu.slice(0, newPerDay(deckId));
   }
 
   /** grp の昇順、同じ grp 内は定義順（CARDS 上の位置） */
@@ -500,7 +544,7 @@ PD.memo = (function (cardsDep, wizardDep) {
       });
       neu = limitNew(deckId, neu);
       var picked = due.concat(neu);
-      if (deckId === 'pick') picked = sortByGrp(picked);
+      if (deckId === 'pick' || deckId === 'hands') picked = sortByGrp(picked);
       picked.forEach(function (c) {
         out.push({ card: c, kind: c.kind });
       });

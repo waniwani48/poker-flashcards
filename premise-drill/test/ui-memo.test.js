@@ -189,8 +189,8 @@ function run(assert) {
   assert.ok(hPickOk.indexOf('data-state="wrong"') < 0 && hPickOk.indexOf('○ 正解') >= 0, '正解時は赤なし');
   assert.ok(hPickOk.indexOf('覚え方：') >= 0 && hPickOk.indexOf('pd-memo-mnemo') >= 0, '覚え方を出す');
   assert.ok(/data-act="pick-next"/.test(hPickOk), '「次へ」が出る');
-  var hPickNg = memoUi.html(ctxWith({ items: pickItems(), phase: 'reveal', result: { pick: 25, ok: false, unknown: false } }));
-  assert.ok(/data-v="25" data-state="wrong"/.test(hPickNg) && /data-v="13" data-state="correct"/.test(hPickNg), '押した不正解が赤・正解が緑');
+  var hPickNg = memoUi.html(ctxWith({ items: pickItems(), phase: 'reveal', result: { pick: 20, ok: false, unknown: false } }));
+  assert.ok(/data-v="20" data-state="wrong"/.test(hPickNg) && /data-v="13" data-state="correct"/.test(hPickNg), '押した不正解が赤・正解が緑');
   var hPickUnk = memoUi.html(ctxWith({ items: pickItems(), phase: 'reveal', result: { pick: null, ok: false, unknown: true } }));
   assert.ok(/data-v="13" data-state="correct"/.test(hPickUnk) && hPickUnk.indexOf('data-state="wrong"') < 0, 'わからないは正解だけ示す');
   assert.ok(hPickUnk.indexOf('答え：') >= 0 && hPickUnk.indexOf('覚え方：') >= 0, 'わからないは答えと覚え方');
@@ -219,6 +219,48 @@ function run(assert) {
   listeners.click({ target: fakeBtn('unknown', null) });
   listeners.click({ target: fakeBtn('pick-next', null) });
   assert.deepStrictEqual(calls, [['pick', 20], ['pick', null], ['next']], 'pick のクリックが app へ渡る');
+
+  // ---- map／hand カード（レンジ表） ----
+  var mapCard = realMemoForPick.CARDS.filter(function (c) { return c.id === 'pick_ace_call4b'; })[0];
+  assert.ok(mapCard && mapCard.map, 'map カードがある');
+  function oneItem(c) { return [{ card: c, kind: 'pick' }]; }
+  var hMapAsk = memoUi.html(ctxWith({ items: oneItem(mapCard), phase: 'ask' }));
+  assert.ok(hMapAsk.indexOf('pd-hm-cell') < 0, 'ask にレンジ表は出ない');
+  var hMap = memoUi.html(ctxWith({ items: oneItem(mapCard), phase: 'reveal', result: { pick: 30, ok: true, unknown: false } }));
+  assert.strictEqual((hMap.match(/class="pd-hm-cell"/g) || []).length, 169, 'レンジ表は169セル');
+  assert.ok(/data-kind="hit"/.test(hMap) && /data-kind="away"/.test(hMap) && /data-part="1"/.test(hMap), 'hit／away／part が出る');
+  assert.ok(hMap.indexOf('Aハイ 30%：AJs／一部：AQo') >= 0, 'ハンドの行：' + (hMap.match(/Aハイ[^<]*/) || [''])[0]);
+  assert.ok(hMap.indexOf('ジャムに回る：') >= 0 && hMap.indexOf('AKs') >= 0, 'ジャムに回る行');
+  assert.ok(hMap.indexOf('聞かれた部分') >= 0 && hMap.indexOf('一部だけ') >= 0, '凡例');
+  assert.ok(hMap.indexOf('pd-hm-grid') < hMap.indexOf('覚え方：') && hMap.indexOf('○ 正解') < hMap.indexOf('pd-hm-grid'), '並び：○×→表→覚え方');
+  var mapRaise = realMemoForPick.CARDS.filter(function (c) { return c.id === 'pick_pocket_bet3'; })[0];
+  var hMapR = memoUi.html(ctxWith({ items: oneItem(mapRaise), phase: 'reveal', result: { pick: null, ok: false, unknown: true } }));
+  assert.ok(hMapR.indexOf('コールに回る') >= 0 && hMapR.indexOf('答え：') >= 0, 'raise のカードは「コールに回る」');
+
+  var handCard = realMemoForPick.CARDS.filter(function (c) { return c.id === 'pick_hand_bb_vs_4bet_AJs'; })[0];
+  assert.ok(handCard && handCard.hand === 'AJs');
+  var hHandAsk = memoUi.html(ctxWith({ items: oneItem(handCard), phase: 'ask' }));
+  assert.strictEqual((hHandAsk.match(/class="pd-memo-opt pd-memo-opt-text"/g) || []).length, 4, '文字の選択肢は pd-memo-opt-text');
+  ['フォールド', 'コール', 'ジャム', '混合'].forEach(function (t) { assert.ok(hHandAsk.indexOf('>' + t + '<') >= 0, '選択肢 ' + t); });
+  assert.ok(hHandAsk.indexOf('pd-hm-cell') < 0, 'ask にレンジ表は出ない');
+  var hHand = memoUi.html(ctxWith({ items: oneItem(handCard), phase: 'reveal', result: { pick: 'ジャム', ok: false, unknown: false } }));
+  assert.strictEqual((hHand.match(/class="pd-hm-cell"/g) || []).length, 169, 'ハンド表は169セル');
+  assert.strictEqual((hHand.match(/data-target="1"/g) || []).length, 1, '聞かれたハンドに target の印');
+  assert.ok(/data-state="call" data-target="1">AJs</.test(hHand), 'target は AJs');
+  assert.ok(/data-v="コール" data-state="correct"/.test(hHand) && /data-v="ジャム" data-state="wrong"/.test(hHand), '文字の選択肢の正誤');
+  assert.ok(hHand.indexOf('data-state="mix"') >= 0 && hHand.indexOf('data-state="none"') >= 0, 'mix／none の色');
+  var hHandUnk = memoUi.html(ctxWith({ items: oneItem(handCard), phase: 'reveal', result: { pick: null, ok: false, unknown: true } }));
+  assert.ok(hHandUnk.indexOf('答え：<span>コール</span>') >= 0, '文字の答え');
+
+  // 文字の選択肢のクリックは文字列のまま渡る
+  var calls2 = [];
+  var l2 = {};
+  var root2 = { innerHTML: '', addEventListener: function (t, fn) { l2[t] = fn; }, querySelector: function () { return null; }, contains: function () { return true; } };
+  var c2 = ctxWith({ items: oneItem(handCard), phase: 'ask' });
+  c2.memoPick = function (v) { calls2.push(v); };
+  memoUi.render(root2, c2);
+  l2.click({ target: fakeBtn('opt', 'コール') });
+  assert.deepStrictEqual(calls2, ['コール'], '文字列のまま ctx.memoPick へ');
 
   // ================= done =================
   var hDone = memoUi.html(ctxWith({ phase: 'done' }));

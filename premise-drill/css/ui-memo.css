@@ -239,3 +239,119 @@
   font-size: 12px;
   line-height: 1;
 }
+
+/* ---- 答え合わせのレンジ表（js/handmap.js・ui/memo.js の mapHtml／handViewHtml） ---- */
+.pd-memo-opt-text {
+  font-size: 17px;
+  font-weight: 600;
+  font-family: var(--font-body);
+  font-variant-numeric: normal;
+  line-height: 1.2;
+}
+
+.pd-hm {
+  margin: var(--gap-2) 0 var(--gap-1);
+}
+
+.pd-hm-grid {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  gap: 1.5px;
+  max-width: 364px;
+  margin: 0 auto;
+}
+
+.pd-hm-cell {
+  --hm-in: color-mix(in srgb, var(--lamp) 30%, var(--surface));
+  --hm-fill: transparent;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  aspect-ratio: 1 / 0.82;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: clamp(8px, 2.3vw, 10px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--hm-fill);
+}
+
+/* none：ごく薄い枠だけ・文字なし */
+.pd-hm-cell[data-kind="none"] { border-color: rgba(255, 255, 255, 0.06); }
+/* in：中間色の塗り＋通常の文字 */
+.pd-hm-cell[data-kind="in"] { --hm-fill: var(--hm-in); }
+/* hit：アクセント色の塗り＋濃い文字 */
+.pd-hm-cell[data-kind="hit"] { --hm-fill: var(--lamp); color: var(--lamp-ink); font-weight: 700; }
+/* away：塗りなし・破線の枠・薄い文字 */
+.pd-hm-cell[data-kind="away"] { border: 1px dashed var(--line-strong); color: var(--mute); }
+
+/* part：斜め半分だけ塗る。文字は縁取りして、塗りの上でも下でも読めるようにする */
+.pd-hm-cell[data-part="1"] {
+  background: linear-gradient(135deg, var(--hm-fill) 0 50%, transparent 50% 100%);
+}
+.pd-hm-cell[data-kind="hit"][data-part="1"] {
+  color: var(--ink);
+  text-shadow: 0 0 2px var(--lamp-ink), 0 0 2px var(--lamp-ink), 0 0 3px var(--lamp-ink);
+}
+
+/* ハンド別（設定画面のレンジ表と同じ色） */
+.pd-hm-cell[data-state="none"] { border-color: rgba(255, 255, 255, 0.06); }
+.pd-hm-cell[data-state="fold"] { background: rgba(255, 255, 255, 0.06); color: var(--mute); }
+.pd-hm-cell[data-state="call"] { background: var(--act-call); color: var(--lamp-ink); }
+.pd-hm-cell[data-state="raise"] { background: var(--act-raise); color: #fff; }
+.pd-hm-cell[data-state="mix"] {
+  background: linear-gradient(135deg, var(--act-call) 0 50%, var(--act-raise) 50% 100%);
+  color: var(--lamp-ink);
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff;
+}
+.pd-hm-cell[data-target="1"] {
+  position: relative;
+  z-index: 1;
+  border: 2px solid var(--ink);
+  font-weight: 700;
+}
+
+.pd-hm-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  max-width: 364px;
+  margin: var(--gap-1) auto 0;
+  padding: 0;
+  list-style: none;
+  color: var(--mute);
+}
+
+.pd-hm-legend li::before {
+  content: "";
+  display: inline-block;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+.pd-hm-legend li[data-k="hit"]::before { background: var(--lamp); }
+.pd-hm-legend li[data-k="in"]::before { background: color-mix(in srgb, var(--lamp) 30%, var(--surface)); }
+.pd-hm-legend li[data-k="away"]::before { border: 1px dashed var(--mute); }
+.pd-hm-legend li[data-k="part"]::before { background: linear-gradient(135deg, var(--lamp) 0 50%, transparent 50% 100%); border-color: var(--line-strong); }
+.pd-hm-legend li[data-s="call"]::before { background: var(--act-call); }
+.pd-hm-legend li[data-s="raise"]::before { background: var(--act-raise); }
+.pd-hm-legend li[data-s="mix"]::before { background: linear-gradient(135deg, var(--act-call) 0 50%, var(--act-raise) 50% 100%); }
+.pd-hm-legend li[data-s="fold"]::before { background: rgba(255, 255, 255, 0.06); border-color: var(--line-strong); }
+
+.pd-hm-hands {
+  max-width: 364px;
+  margin: 6px auto 0;
+  color: var(--ink);
+  line-height: 1.5;
+}
