@@ -436,7 +436,7 @@ PD.ui.map = (function () {
       for (var i = 0; i < list.length; i++) {
         var e = list[i];
         var sp = e.spot || {};
-        var date = String(e.at || '').slice(0, 10);
+        var date = (PD.util && typeof PD.util.dateOf === 'function') ? PD.util.dateOf(e.at) : String(e.at || '').slice(0, 10);
         out +=
           '<li class="pd-map-log" data-id="' + esc(e.id || '') + '"' + (typeof sp.seed === 'number' ? ' data-seed="' + sp.seed + '"' : '') + '>' +
             '<span class="pd-map-log-date pd-mono">' + esc(date) + '</span>' +

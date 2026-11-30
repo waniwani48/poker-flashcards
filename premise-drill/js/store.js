@@ -328,7 +328,11 @@ PD.store = (function () {
   }
 
   function dateOfEntry(e) {
-    var s = (e && typeof e.at === 'string') ? e.at.slice(0, 10) : '';
+    // at は UTC の ISO 文字列。先頭10文字ではなく、ローカルの日付に直す（0:00〜9:00 の記録が前の日にならないように）
+    if (!e || typeof e.at !== 'string') return isoDate();
+    var t = Date.parse(e.at);
+    if (!isNaN(t)) return isoDate(new Date(t));
+    var s = e.at.slice(0, 10);
     return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : isoDate();
   }
 

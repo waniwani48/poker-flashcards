@@ -1,5 +1,5 @@
 // premise-drill: PD.util（T0）。純粋・依存なし。SPEC ⑫ の契約：
-//   esc / id / today / rng(mulberry32) / pick / weighted / clamp
+//   esc / id / today / dateOf / rng(mulberry32) / pick / weighted / clamp
 // 加えて、タップ式の出題画面（見積もり・暗記 pick）が共有する上部の組み立て quizTop。
 var root = typeof window !== 'undefined' ? window : globalThis;
 var PD = root.PD = root.PD || {};
@@ -31,6 +31,23 @@ PD.util = (function () {
     if (m.length < 2) m = '0' + m;
     if (day.length < 2) day = '0' + day;
     return y + '-' + m + '-' + day;
+  }
+
+  /**
+   * 記録の時刻（ISO 文字列。UTC）→ その端末のローカル日付 'YYYY-MM-DD'。
+   * 文字列の先頭10文字を切ると UTC の日付になり、日本では 0:00〜9:00 の記録が「前の日」に数えられてしまう。
+   * 読めない値は ''。
+   */
+  function dateOf(at) {
+    if (typeof at !== 'string' || !at) return '';
+    var t = Date.parse(at);
+    if (isNaN(t)) return /^\d{4}-\d{2}-\d{2}/.test(at) ? at.slice(0, 10) : '';
+    var d = new Date(t);
+    var m = String(d.getMonth() + 1);
+    var day = String(d.getDate());
+    if (m.length < 2) m = '0' + m;
+    if (day.length < 2) day = '0' + day;
+    return d.getFullYear() + '-' + m + '-' + day;
   }
 
   /** mulberry32。seed が数値でなければランダムに採る。戻りは [0,1) */
@@ -110,6 +127,7 @@ PD.util = (function () {
     quizTop: quizTop,
     id: id,
     today: today,
+    dateOf: dateOf,
     rng: rng,
     pick: pick,
     weighted: weighted,

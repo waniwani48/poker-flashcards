@@ -327,7 +327,10 @@ module.exports = {
       r = store.importJSON(JSON.stringify({ v: 1, log: mixed }));
       assert.strictEqual(r.ok, true);
       assert.strictEqual(r.added, 4);
-      assert.deepStrictEqual(replayed, ['l_2@2026-01-01', 'l_3@2026-01-01', 'l_4@2026-01-01'],
+      // 日付は、記録の時刻（UTC）をその端末のローカル日付に直したもの（日本なら 2026-01-01、UTC より遅れた地域なら前の日）
+      var d0 = new Date(Date.UTC(2026, 0, 1, 0, 0, 2));
+      var day0 = d0.getFullYear() + '-' + ('0' + (d0.getMonth() + 1)).slice(-2) + '-' + ('0' + d0.getDate()).slice(-2);
+      assert.deepStrictEqual(replayed, ['l_2@' + day0, 'l_3@' + day0, 'l_4@' + day0],
         'speed を除き at 順に recordOutcome へ');
       st = store.loadState();
       assert.ok(st.recurrence['rule|dry_high_33'], '再演結果の recurrence が保存される');

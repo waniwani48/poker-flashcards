@@ -25,6 +25,16 @@ PD.app = (function () {
     return has(PD.util, 'esc') ? PD.util.esc(s) : String(s == null ? '' : s);
   }
 
+  /** 記録の時刻（UTC の ISO 文字列）→ ローカル日付。PD.util.dateOf が無ければ自前で変換 */
+  function dateOfAt(at) {
+    if (has(PD.util, 'dateOf')) return PD.util.dateOf(at);
+    var t = Date.parse(String(at || ''));
+    if (isNaN(t)) return String(at || '').slice(0, 10);
+    var d = new Date(t);
+    var m = String(d.getMonth() + 1), day = String(d.getDate());
+    return d.getFullYear() + '-' + (m.length < 2 ? '0' + m : m) + '-' + (day.length < 2 ? '0' + day : day);
+  }
+
   function todayStr() {
     if (has(PD.util, 'today')) return PD.util.today();
     var d = new Date();
@@ -633,7 +643,7 @@ PD.app = (function () {
     var committedToday = 0;
     for (var i = 0; i < ctx.log.length; i++) {
       var e = ctx.log[i];
-      if (e && e.mode !== 'speed' && String(e.at || '').slice(0, 10) === today) committedToday++;
+      if (e && e.mode !== 'speed' && dateOfAt(e.at) === today) committedToday++;
     }
     var opts = { tempo: 'slow' };
     if (committedToday === 0) opts.seed = (parseInt(today.replace(/-/g, ''), 10) >>> 0);
@@ -1152,7 +1162,7 @@ PD.app = (function () {
     for (var i = 0; i < log.length; i++) {
       var e = log[i];
       if (!e || e.mode === 'speed') continue;
-      if (String(e.at || '').slice(0, 10) === today) committedToday++;
+      if (dateOfAt(e.at) === today) committedToday++;
     }
     var lt = ctx.state && ctx.state.counters && ctx.state.counters.liveToday;
     var liveN = (lt && lt.date === today && typeof lt.n === 'number') ? lt.n : 0;
