@@ -284,30 +284,35 @@ var FILLS=[
 ];
 var KINDRILL=[
  {node:'BTN 2.5bb open → BB(Hero) call → フロップ → BB check → BTN CB',
-  hand:'Ad4d', board:'Ks7d5c (K75r)', size:'33%', foldTarget:'約30%（実測29.2%）',
-  comp:'Qhi以下trash / Ahi / 1pair以上 の3層。Qhi以下trashを降りれば約30%に到達。',
-  action:'call', model:'①33%→約30%fold ②自レンジを弱い順(Qhi以下→Ahi→1pair以上) ③Ahiはfold域の上でBDFDもあり守る→call',
-  drawKey:'K75では低Khi/Qhiにドローが乏しく、Qhi以下foldだけで30%に届く→Ahi(A4 BDFD)は残す'},
+  hand:'Ad4d', board:'Ks7d5c (K75r)', size:'33%', foldTarget:'約30%（解28.7%／Wizard 29.2%）',
+  comp:'Qhi以下 36% / Ahi 20% / 1pair以上 44%（解）。フォールドは Qhi以下の62%（22pt）＋Ahiの24%（5pt）＋ペアの一部（2pt）。Qhi以下を全部降りるのではなく、BDつきは残る。',
+  action:'call', model:'①33%→約30%fold ②Qhi以下 36／Ahi 20／1pair以上 44。Qhi以下でもBDつきは残り、代わりにBD無しのAhi（A8o・A9oの約半分、BDFD無しのA4s）が降りる ③Ad4dは7dとBDFD→解ではfold 0%（コール約4割・レイズ約6割）→続ける',
+  drawKey:'分かれ目はランクではなくBDFD。同じA4sでも、BDFDのある組はfold 0%、BDFDの無い組は96% fold',
+  chk:'手元のソルバーの解で確認済み（2026-11-30。BTN 2.5bb vs BB、33%／75%の2サイズ）'},
  {node:'BTN 2.5bb open → BB(Hero) call → フロップ → BB check → BTN CB',
-  hand:'Ad4d', board:'QsJd9c (QJ9r)', size:'33%', foldTarget:'約30%',
-  comp:'Khi以下trash / Ahi / 1pair以上。ただしKhi以下trashの多くがgutshot/OEを持つ。',
-  action:'fold', model:'①33%→約30%fold ②Khi以下trashがdrawで守るためfoldが約15%しか出ない→残りをdraw無し弱Ahiから捻出 ③A4はBDFDのみでA8+より下位→fold',
-  drawKey:'QJ9ではKhi以下trashがgutshot/OEでdefenceに回り、foldの負担がdraw無し弱Ahi(A4)に回る'},
+  hand:'Ad4d', board:'QsJd9c (QJ9r)', size:'33%', foldTarget:'約30%（解35.2%）',
+  comp:'Qhi以下 18% / Khi 12% / Ahi 16% / 1pair以上 53%（解）。Khi以下の多くがgutshot/OEを持つ（Khiはfold 0%）。フォールドは Qhi以下の79%（14pt）＋Ahiの73%（12pt）＋弱いペアの17%（9pt）。',
+  action:'fold', model:'①33%→約30%fold（このボードの解は35%） ②Khi以下はdrawで守るのでfoldが約14ptしか出ない→残りをdraw無しの弱Ahi（12pt）と弱いペア（9pt）から捻出 ③A4sはBDFDがあっても解では100% fold（残るAhiはTつきとA8sだけ）→fold',
+  drawKey:'QJ9ではKhi以下がgutshot/OEでdefenceに回り、foldの負担がdraw無しの弱Ahiと弱いペアに回る。ここではBDFDだけでは残れない',
+  chk:'手元のソルバーの解で確認済み（2026-11-30。BTN 2.5bb vs BB、33%／75%の2サイズ）'},
  {node:'HJ 2bb open → BTN 7.5bb 3bet → HJ(Hero) call → フロップ → HJ check → BTN CB（3bp）',
   hand:'9s9d (99)', board:'Ts4h2h (T42・2ハート)', size:'50%', foldTarget:'約40%（実測35.5%）',
   comp:'Trash10% / AhiKhi40% / Pocket50%。pocket序列 Set(TT,44,22)>Overpair(JJ)>BDSD(33,55,66)>Middle(99,88,77)。',
   action:'fold', model:'①50%→約40%fold ②Ahi/Khiのdraw付きは守り、pocketから約10%捻出 ③低ポケ33/55/66がBDSDで99超え・2トーンでFD防御にcall枠→99(BDFD無)は最下位でfold',
-  drawKey:'低ポケ33/55/66がバックドアストレートで99より上位＝99が最下位に落ちる。2トーンでFD防御も必要'},
+  drawKey:'低ポケ33/55/66がバックドアストレートで99より上位＝99が最下位に落ちる。2トーンでFD防御も必要',
+  chk:'手元のソルバーでは未確認（HJ vs BTN の3bpの解がまだ無い）'},
  {node:'HJ 2bb open → BTN 7.5bb 3bet → HJ(Hero) call → フロップ → HJ check → BTN CB（3bp）',
   hand:'9s9d (99)', board:'Qs7h2d (Q72r)', size:'50%', foldTarget:'約40%',
   comp:'Trash10% / AhiKhi20%(減) / Qhit20%(新) / Pocket50%。AQ/KQがQhit化。序列 Set(QQ,77,22)>Middle(JJ,TT,99,88)>Low(66,55,44,33)。',
   action:'call', model:'①50%→約40%fold ②Qhit独立化でAhiKhi減、pocketから約15%捻出 ③レインボーでBDSD無し→低ポケ66-33が最下位、それを降りて15%達成→99はMiddleで残りcall',
-  drawKey:'レインボーでBDSD無し＝低ポケ66-33が最下位に沈み、99は中堅pocketとして生存'},
+  drawKey:'レインボーでBDSD無し＝低ポケ66-33が最下位に沈み、99は中堅pocketとして生存',
+  chk:'手元のソルバーでは未確認（HJ vs BTN の3bpの解がまだ無い）'},
  {node:'HJ 2bb open → BTN 7.5bb 3bet → HJ(Hero) call → フロップ → HJ check → BTN CB（3bp）',
   hand:'9s9d (99色なし)', board:'As8h2h (A82・2ハート)', size:'50%', foldTarget:'約40%',
   comp:'Trash10% / Khi10%(激減) / Ahit30%(新・トップペア) / Pocket50%。序列 Set(88,22)>Middle(JJ,TT,99)>Low(77..33)。',
   action:'fold', model:'①50%→約40%fold ②Ahit30%化・Khi激減、pocketの半分(約25%)を降りる ③2ハートで色(FD)が序列支配・色あり色なし1:1→色なしpocket全fold→99色なしはfold',
-  drawKey:'2ハート＝役の強さより色(FD)が序列を支配。色なしpocketから先にfold→99色なしは降りる'}
+  drawKey:'2ハート＝役の強さより色(FD)が序列を支配。色なしpocketから先にfold→99色なしは降りる',
+  chk:'手元のソルバーでは未確認（HJ vs BTN の3bpの解がまだ無い）'}
 ];
 function cid(s){var h=0;for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return 'c'+(h>>>0).toString(36);}
 CARDS.forEach(function(c){c.type='card';c.id=cid(c.q);});
@@ -1038,6 +1043,7 @@ function renderKin(){
   h+='<div style="font-size:12.5px;line-height:1.65;color:#dcdee3;margin-bottom:6px;">'+d.model+'</div>';
   h+='<div style="font-size:13px;color:var(--gold);font-weight:600;">正解＝'+d.action+'</div>';
   h+='<div style="font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.55;">核心：'+d.drawKey+'</div>';
+  if(d.chk)h+='<div style="font-size:11px;color:var(--muted);margin-top:6px;line-height:1.55;">出どころ：'+d.chk+'</div>';
   h+='</div>';
   h+='<button class="btn" style="width:100%;margin-top:16px;padding:15px;font-size:14px;font-weight:500;background:var(--gold);color:#14171e;border:none;" onclick="OWN.kinNext()">次の盤へ →</button>';
  }
