@@ -1,6 +1,7 @@
 // premise-drill: PD.handmap。暗記の「残るハンド」用の純粋ロジック（レンジ表の色分け・バケツ別の内訳・ハンド一覧の文字列）。
 // 同梱データ（PD.rangeData）だけを使う。設定画面のレンジ上書き（PD.range.load）は使わない。
 // 場面の登録簿は PD.rangeData.nodes。4 状態：'fold'|'call'|'raise'|'mix'（'3bet' は 'raise' と同じ意味）。
+// states が grid（statesKind:'grid'）の場面は、169 文字の R／C／M／F を読む。
 var root = typeof window !== 'undefined' ? window : globalThis;
 var PD = root.PD = root.PD || {};
 
@@ -40,10 +41,28 @@ PD.handmap = (function () {
     return null;
   }
 
+  var GRID_STATE = { R: 'raise', C: 'call', M: 'mix', F: 'fold' };
+  var handIndex = null;
+  function indexOfHand(hand) {
+    if (!handIndex) {
+      handIndex = {};
+      PD.range.HANDS.forEach(function (h, i) { handIndex[h] = i; });
+    }
+    return hasOwn(handIndex, hand) ? handIndex[hand] : -1;
+  }
+
   function stateOf(nodeId, hand) {
     var node = nodeById(nodeId);
     if (!node) return 'fold';
     var data = PD.rangeData[node.states];
+    if (node.statesKind === 'grid') {
+      // 169 文字の grid（並びは PD.range.HANDS と同じ）。R→raise／C→call／M→mix／F→fold
+      var g = data && data.grid;
+      var i = indexOfHand(hand);
+      if (typeof g !== 'string' || i < 0 || i >= g.length) return 'fold';
+      var st = GRID_STATE[g.charAt(i)];
+      return st || 'fold';
+    }
     var cells = (data && data.cells) || {};
     if (!hasOwn(cells, hand)) return 'fold';
     var s = cells[hand];

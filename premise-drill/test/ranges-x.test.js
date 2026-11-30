@@ -12,6 +12,8 @@ var root = typeof window !== 'undefined' ? window : globalThis;
 var PD = root.PD = root.PD || {};
 var notes = require(path.join(APP, 'js', 'notes.js'));
 PD.rangeData = require(path.join(APP, 'js', 'range-data.js'));
+var memo = require(path.join(APP, 'js', 'memo.js'));
+var hm = require(path.join(APP, 'js', 'handmap.js'));
 var rx = require(path.join(APP, 'js', 'ranges-x.js'));
 
 var KEY = 'pd_notes_key_v1';
@@ -38,6 +40,21 @@ function makeSrc() {
       { id: 'tx_raise', label: 'テスト レイズ', short: 'テスト2', role: 'attack', group: 'attack', source: { kind: 'grid', key: 'tx_b', weights: { R: 1, M: 0.5 } } }
     ]
   };
+}
+
+/** 作り物の場面つき（grid の場面 tx_n1。AA=R／AKs=M／72o=F／残り C）。本物のレンジ・ハンド・note は使わない */
+function makeSrcNodes() {
+  var H = PD.range.HANDS;
+  var g = gridOf('C').split('');
+  g[H.indexOf('AA')] = 'R'; g[H.indexOf('AKs')] = 'M'; g[H.indexOf('72o')] = 'F';
+  var grid = g.join('');
+  var p = rangesB.gridPcts(grid);
+  var s = makeSrc();
+  s.grids.tx_n1 = { grid: grid, updatedAt: '2026-11-01', source: 't' };
+  s.nodes = [{ id: 'tx_node', label: 'テスト場面', states: 'tx_n1', statesKind: 'grid', reach: null, raiseLabel: 'テストレイズ',
+    check: { raise: p.raise, call: p.call, fold: p.fold, tol: 1 } }];
+  s.handGroups = [{ grp: 90, node: 'tx_node', hands: ['AA', 'AKs', '72o', '55'], conf: 'one', note: 'テスト用のメモ' }];
+  return s;
 }
 
 module.exports = {
@@ -143,6 +160,108 @@ module.exports = {
       PD.rangesEnc = notesB.encrypt(makeSrc(), 'other', { iter: notesEnc.iter, salt: notesEnc.salt });
       assert.strictEqual(await rx.restore(), false);
       assert.ok(ls.getItem(KEY), '失敗でも講座ノートの鍵は消さない');
+      notes.lock();
+
+      // ---- nodes／handGroups（場面と「残るハンド」のカード） ----
+      var NODES = PD.rangeData.nodes;
+      var nBase = NODES.length;
+      var cardsBase = memo.CARDS.length;
+      var baseIds = memo.CARDS.map(function (c) { return c.id; });
+      var src2 = makeSrcNodes();
+      var enc2 = rangesB.build(src2, 'open-sesame', notesEnc);
+      // 検算：check とずれる／node が無い／ハンド名が違う／states が無い／id 重複
+      function bad2(mut, msg) { var q = makeSrcNodes(); mut(q); assert.throws(function () { rangesB.validate(q); }, msg); }
+      bad2(function (q) { q.nodes[0].check.raise += 5; }, 'check とずれたらエラー');
+      bad2(function (q) { q.handGroups[0].node = 'nope'; }, 'handGroups の node が nodes に無い');
+      bad2(function (q) { q.handGroups[0].hands = ['XX']; }, 'ハンド名が違う');
+      bad2(function (q) { q.nodes[0].states = 'nope'; }, 'states が grids に無い');
+      bad2(function (q) { q.nodes.push(q.nodes[0]); }, 'nodes の id 重複');
+      // Wizard との照合（作り物）：同じなら通り、1文字違えば止まる
+      var wizOk = { nodes: { tx_node: { grid: src2.grids.tx_n1.grid } } };
+      src2.handGroups[0].conf = 'two';
+      assert.strictEqual(rangesB.crossCheck(src2, wizOk), 4);
+      assert.strictEqual(rangesB.crossCheck(src2, null), 0, 'Wizard の資料が無ければ照合しない');
+      var wizNg = { nodes: { tx_node: { grid: src2.grids.tx_n1.grid.replace(/^R/, 'F') } } };
+      assert.throws(function () { rangesB.crossCheck(src2, wizNg); }, '食い違いはエラー');
+      src2.handGroups[0].conf = 'one';
+      var txt2 = rangesB.toFileText(enc2);
+      assert.ok(txt2.indexOf('tx_node') < 0 && txt2.indexOf('テスト用のメモ') < 0, '暗号文のみ');
+
+      PD.rangesEnc = enc2;
+      // 未解錠：何も足されず、既存のカードは変わらない
+      assert.strictEqual(await rx.restore(), false);
+      assert.strictEqual(NODES.length, nBase);
+      assert.strictEqual(memo.CARDS.length, cardsBase, '未解錠なら既存のカードのまま');
+      assert.strictEqual(memo.CARD_BY_ID.pick_hand_tx_node_AA, undefined);
+      // 解錠
+      assert.strictEqual(await notes.unlock('open-sesame'), true);
+      assert.strictEqual(await rx.restore(), true);
+      assert.strictEqual(NODES.length, nBase + 1);
+      assert.strictEqual(NODES[nBase].extra, true);
+      assert.ok(hm.nodeById('tx_node'));
+      assert.strictEqual(memo.CARDS.length, cardsBase + 4, 'カードが 4 枚増える');
+      var cA = memo.CARD_BY_ID.pick_hand_tx_node_AA;
+      assert.ok(cA && cA.deck === 'hands' && cA.kind === 'pick' && cA.grp === 90 && cA.extra === true && cA.hand === 'AA' && cA.node === 'tx_node');
+      assert.deepStrictEqual(cA.opts, ['フォールド', 'コール', 'テストレイズ', '混合']);
+      assert.strictEqual(cA.a, 'テストレイズ');
+      assert.strictEqual(memo.CARD_BY_ID.pick_hand_tx_node_AKs.a, '混合');
+      assert.strictEqual(memo.CARD_BY_ID.pick_hand_tx_node_72o.a, 'フォールド');
+      assert.strictEqual(memo.CARD_BY_ID.pick_hand_tx_node_55.a, 'コール');
+      // 出題に出る（新規の grp 順の末尾）
+      var st0 = memo.defaultState();
+      memo.CARDS.forEach(function (c) { if (c.deck === 'hands' && !c.extra) st0.cards[c.id] = { box: 1, due: '2027-01-01', reps: 1, lapses: 0, lastAt: '2026-12-01', note: '' }; });
+      var today = memo.todaySet(st0, '2026-12-01', function () { return 0; });
+      assert.ok(today.some(function (it) { return it.card.id === 'pick_hand_tx_node_AA'; }), '解錠で出題に出る');
+      // grid の場面の stateOf
+      assert.strictEqual(hm.stateOf('tx_node', 'AA'), 'raise');
+      assert.strictEqual(hm.stateOf('tx_node', 'AKs'), 'mix');
+      assert.strictEqual(hm.stateOf('tx_node', '55'), 'call');
+      assert.strictEqual(hm.stateOf('tx_node', '72o'), 'fold');
+      assert.strictEqual(hm.rangeWeights('tx_node', 'raise').AKs, 0.5);
+      assert.strictEqual(hm.handView('tx_node', 'AA').label, 'テストレイズ');
+      var bv = hm.bucketView('tx_node', 'raise', 'pocket');
+      assert.strictEqual(bv.cells.length, 169);
+      assert.ok(bv.hands.some(function (x) { return x.hand === 'AA'; }));
+      var pc = hm.bucketPct('tx_node', 'call');
+      assert.ok(pc.total > 0);
+      assert.strictEqual(await rx.restore(), true, '2回目は足さない');
+      assert.strictEqual(memo.CARDS.length, cardsBase + 4);
+      // 学習記録は施錠しても消えない
+      var st = memo.defaultState();
+      st.cards['pick_hand_tx_node_AA'] = { box: 2, due: '2026-12-09', reps: 2, lapses: 0, lastAt: '2026-12-01', note: '' };
+      rx.unload();
+      assert.strictEqual(NODES.length, nBase, '施錠で場面が消える');
+      assert.strictEqual(memo.CARDS.length, cardsBase, '施錠でカードが消える');
+      assert.strictEqual(memo.CARD_BY_ID.pick_hand_tx_node_AA, undefined);
+      assert.deepStrictEqual(memo.CARDS.map(function (c) { return c.id; }), baseIds, '既存カードの並びは変わらない');
+      assert.strictEqual(hm.stateOf('tx_node', 'AA'), 'fold', '場面が無ければ fold（例外なし）');
+      assert.strictEqual(PD.rangeData.handGroupsX, undefined);
+      assert.strictEqual(st.cards['pick_hand_tx_node_AA'].box, 2, '学習記録はそのまま');
+      assert.ok(!memo.todaySet(st, '2026-12-01', function () { return 0; }).some(function (it) { return it.card.id === 'pick_hand_tx_node_AA'; }), '消えている間は出ない');
+      assert.doesNotThrow(function () { memo.dueCount(st, '2026-12-20'); });
+      // もう一度解錠すれば戻る
+      assert.strictEqual(await rx.restore(), true);
+      assert.strictEqual(memo.CARDS.length, cardsBase + 4);
+      rx.unload();
+
+      // 古い形（nodes／handGroups が無い）でも動く。復号できても場面が不正なら何も足さない
+      PD.rangesEnc = enc;
+      assert.strictEqual(await rx.restore(), true, '古いバンドルでも true');
+      assert.strictEqual(NODES.length, nBase);
+      assert.strictEqual(memo.CARDS.length, cardsBase);
+      rx.unload();
+      var oddSrc = makeSrcNodes(); oddSrc.nodes[0].states = 'nope';
+      PD.rangesEnc = notesB.encrypt(oddSrc, 'open-sesame', { iter: notesEnc.iter, salt: notesEnc.salt });
+      assert.strictEqual(await rx.restore(), false);
+      assert.strictEqual(NODES.length, nBase);
+      assert.strictEqual(memo.CARDS.length, cardsBase, '失敗ではカードも足されない');
+      // 既存の場面 id は上書きしない
+      var dup = makeSrcNodes(); dup.nodes[0].id = 'bb_vs_open'; dup.handGroups = [];
+      PD.rangesEnc = notesB.encrypt(dup, 'open-sesame', { iter: notesEnc.iter, salt: notesEnc.salt });
+      assert.strictEqual(await rx.restore(), true);
+      assert.strictEqual(NODES.length, nBase, '既存の id は足さない');
+      assert.ok(!hm.nodeById('bb_vs_open').extra);
+      rx.unload();
       notes.lock();
     } finally {
       rx.unload();

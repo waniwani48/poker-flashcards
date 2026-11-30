@@ -10,6 +10,74 @@ var notes = require('./build-notes.js');
 
 var ROOT = path.join(__dirname, '..');
 
+var RANKS = 'AKQJT98765432';
+/** 169 名（行優先。js/range.js の HANDS と同じ並び）と、名前 → { idx, n } */
+var HAND_IDX = {};
+(function () {
+  var k = 0;
+  for (var i = 0; i < 13; i++) for (var j = 0; j < 13; j++) {
+    var name = i === j ? RANKS[i] + RANKS[j] : (i < j ? RANKS[i] + RANKS[j] + 's' : RANKS[j] + RANKS[i] + 'o');
+    HAND_IDX[name] = { idx: k++, n: i === j ? 6 : (i < j ? 4 : 12) };
+  }
+})();
+
+/** grid の重み付き集計（%）。M は raise と call に半分ずつ。分母は 1326 コンボ */
+function gridPcts(grid) {
+  var r = 0, c = 0, f = 0;
+  Object.keys(HAND_IDX).forEach(function (h) {
+    var ch = grid.charAt(HAND_IDX[h].idx), n = HAND_IDX[h].n;
+    if (ch === 'R') r += n; else if (ch === 'C') c += n; else if (ch === 'M') { r += n / 2; c += n / 2; } else f += n;
+  });
+  return { raise: r / 1326 * 100, call: c / 1326 * 100, fold: f / 1326 * 100 };
+}
+
+/** nodes／handGroups（どちらも任意）の検査と、grid 集計の検算 */
+function validateNodes(src) {
+  var ids = {};
+  if (src.nodes !== undefined) {
+    if (!Array.isArray(src.nodes)) throw new Error('nodes が配列ではありません');
+    src.nodes.forEach(function (n) {
+      if (!n || !n.id || !n.label || n.statesKind !== 'grid' || !src.grids[n.states]) throw new Error('nodes の形が違います（states が grids に無い等）');
+      if (typeof n.raiseLabel !== 'string' || !n.raiseLabel) throw new Error('raiseLabel がありません：' + n.id);
+      if (ids[n.id]) throw new Error('nodes の id が重複：' + n.id);
+      ids[n.id] = true;
+      var ck = n.check;
+      if (!ck || ['raise', 'call', 'fold', 'tol'].some(function (k) { return typeof ck[k] !== 'number'; })) throw new Error('check の形が違います：' + n.id);
+      var p = gridPcts(src.grids[n.states].grid);
+      ['raise', 'call', 'fold'].forEach(function (k) {
+        if (Math.abs(p[k] - ck[k]) > ck.tol) throw new Error('grid の集計が check と合いません：' + n.id + ' ' + k + ' 計算 ' + p[k].toFixed(1) + ' / check ' + ck[k] + '（許容 ' + ck.tol + '）');
+      });
+    });
+  }
+  if (src.handGroups !== undefined) {
+    if (!Array.isArray(src.handGroups)) throw new Error('handGroups が配列ではありません');
+    src.handGroups.forEach(function (g) {
+      if (!g || typeof g.grp !== 'number' || !ids[g.node] || !Array.isArray(g.hands) || !g.hands.length || typeof g.note !== 'string') throw new Error('handGroups の形が違います（node が nodes に無い等）');
+      g.hands.forEach(function (h) { if (!Object.prototype.hasOwnProperty.call(HAND_IDX, h)) throw new Error('ハンド名が違います：' + h); });
+    });
+  }
+}
+
+/** conf:'two' のハンドは、Zeno 由来の grid と Wizard の grid の文字が同じこと。wiz は wizard-nodes-src.json の中身（無ければ null）。戻り値は照合した数 */
+function crossCheck(src, wiz) {
+  var n = 0;
+  if (!wiz || !wiz.nodes || !Array.isArray(src.handGroups)) return n;
+  var nodeById = {};
+  (src.nodes || []).forEach(function (x) { nodeById[x.id] = x; });
+  src.handGroups.forEach(function (g) {
+    if (g.conf !== 'two') return;
+    var w = wiz.nodes[g.node] && wiz.nodes[g.node].grid;
+    if (typeof w !== 'string' || w.length !== 169) throw new Error('Wizard の grid がありません：' + g.node);
+    var z = src.grids[nodeById[g.node].states].grid;
+    g.hands.forEach(function (h) {
+      var i = HAND_IDX[h].idx;
+      if (z.charAt(i) !== w.charAt(i)) throw new Error('Zeno と Wizard で食い違い：' + g.node + ' ' + h);
+      n++;
+    });
+  });
+  return n;
+}
+
 /** 入力の検査。問題があれば Error */
 function validate(src) {
   if (!src || typeof src !== 'object' || !src.grids || !Array.isArray(src.situations) || !src.situations.length) throw new Error('形が違います（grids / situations）');
@@ -26,6 +94,7 @@ function validate(src) {
     if (seen[s.id]) throw new Error('id が重複：' + s.id);
     seen[s.id] = true;
   });
+  validateNodes(src);
 }
 
 /** src → 暗号化。notesEnc の salt・iter を使う。opts.iter はテスト用 */
@@ -59,7 +128,12 @@ function main() {
   var notesEnc = require(path.join(ROOT, 'js', 'notes.enc.js'));
   var src = JSON.parse(fs.readFileSync(srcPath, 'utf8'));
   var enc;
-  try { enc = build(src, pass, notesEnc); } catch (e) { console.error('入力の検査に失敗：' + e.message); process.exit(1); }
+  var crossN = 0;
+  try {
+    enc = build(src, pass, notesEnc);
+    var wizPath = path.join(ROOT, 'private', 'wizard-nodes-src.json');
+    crossN = crossCheck(src, fs.existsSync(wizPath) ? JSON.parse(fs.readFileSync(wizPath, 'utf8')) : null);
+  } catch (e) { console.error('入力の検査に失敗：' + e.message); process.exit(1); }
   if (enc.salt !== notesEnc.salt || enc.iter !== notesEnc.iter) { console.error('salt／iter が講座ノートと違います'); process.exit(1); }
   // 書く前に復号して一致を確かめる（講座ノートの合言葉で開けることの確認も兼ねる）
   var back = notes.decrypt(enc, pass);
@@ -68,9 +142,9 @@ function main() {
   fs.writeFileSync(outPath, toFileText(enc));
   var again = notes.decrypt(require(outPath), pass);
   if (JSON.stringify(again) !== JSON.stringify(src)) { console.error('検算に失敗：書き出したファイルが合いません'); process.exit(1); }
-  console.log('js/ranges.enc.js を作成：シチュエーション ' + enc.count + ' 件・' + fs.statSync(outPath).size + ' バイト・検算OK');
+  console.log('js/ranges.enc.js を作成：シチュエーション ' + enc.count + ' 件・' + fs.statSync(outPath).size + ' バイト・検算OK（場面 ' + (src.nodes ? src.nodes.length : 0) + ' 件・Wizard 照合 ' + crossN + ' ハンド）');
 }
 
-module.exports = { build: build, validate: validate, toFileText: toFileText };
+module.exports = { gridPcts: gridPcts, crossCheck: crossCheck, build: build, validate: validate, toFileText: toFileText };
 
 if (require.main === module) main();

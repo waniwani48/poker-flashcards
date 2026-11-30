@@ -374,6 +374,26 @@ module.exports = {
     // 後始末：他のテストに影響しないよう空のスタブへ
     install(makeStub());
 
+    // ---------------------------------------------------------------- addHandGroups／removeHandGroups（作り物の場面）
+    var PDm = globalThis.PD;
+    var n0 = memo.CARDS.length;
+    assert.strictEqual(memo.addHandGroups([{ grp: 91, node: 'tx_none', hands: ['AA'], note: 'x' }]), 0, '場面が無ければ足さない');
+    assert.strictEqual(memo.addHandGroups('x'), 0);
+    PDm.rangeData.tx_mm = { v: 1, grid: new Array(170).join('C') };
+    PDm.rangeData.nodes.push({ id: 'tx_mm', label: 'テスト', states: 'tx_mm', statesKind: 'grid', reach: null, raiseLabel: '3ベット' });
+    try {
+      assert.strictEqual(memo.addHandGroups([{ grp: 91, node: 'tx_mm', hands: ['AA', '72o'], conf: 'one', note: 'n' }]), 2);
+      assert.strictEqual(memo.addHandGroups([{ grp: 91, node: 'tx_mm', hands: ['AA'], conf: 'one', note: 'n' }]), 0, '同じ id は足さない');
+      assert.strictEqual(memo.CARD_BY_ID.pick_hand_tx_mm_AA.a, 'コール');
+      assert.strictEqual(memo.CARDS.length, n0 + 2);
+      assert.strictEqual(memo.removeHandGroups(), 2);
+      assert.strictEqual(memo.CARDS.length, n0);
+      assert.strictEqual(memo.CARDS.filter(function (c) { return c.deck === 'hands'; }).length, 30, '同梱の 30 枚は消えない');
+    } finally {
+      PDm.rangeData.nodes.pop();
+      delete PDm.rangeData.tx_mm;
+    }
+
     // ---------------------------------------------------------------- 禁止文字列 grep
     var src = fs.readFileSync(MEMO_PATH, 'utf8');
     var bannedTerms = new RegExp(['乾' + 'い', '濡' + 'れ', '高' + 'カード', '接' + '続'].join('|'));

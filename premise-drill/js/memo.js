@@ -180,20 +180,22 @@ PD.memo = (function (cardsDep, wizardDep) {
       note: '3ベットは、TT 以上・AQs 以上・AKo・KQs が、どちらのソルバーでもほぼ毎回です。AJs・AQo・A5s や 88 は、ソルバーによってコールと 3ベットの混ざり方が変わるので、ここでは聞きません。' }
   ];
 
-  function buildHandsCards() {
+  function buildHandsCards(groups, extra) {
     var out = [];
     var hm = PD.handmap;
     if (!hm) return out;
-    HANDS_GROUPS.forEach(function (g) {
+    (groups || HANDS_GROUPS).forEach(function (g) {
       var node = hm.nodeById(g.node);
       if (!node) return;
       g.hands.forEach(function (h) {
-        out.push({
+        var card = {
           id: 'pick_hand_' + g.node + '_' + h, deck: 'hands', kind: 'pick', grp: g.grp,
           sit: node.label, q: h + ' はどうする？', hand: h, node: g.node, conf: g.conf,
           opts: ['フォールド', 'コール', node.raiseLabel, '混合'],
           a: hm.actionLabel(g.node, hm.stateOf(g.node, h)), note: g.note
-        });
+        };
+        if (extra) card.extra = true;
+        out.push(card);
       });
     });
     return out;
@@ -494,6 +496,33 @@ PD.memo = (function (cardsDep, wizardDep) {
       added++;
     });
     return added;
+  }
+
+  /**
+   * 暗号化して同梱する「残るハンド」の追加グループ（handGroups）からカードを足す。deck は 'hands' のまま、extra:true で登録。
+   * 場面（PD.rangeData.nodes）が無いグループ・id が既にあるカードは足さない。足した枚数を返す
+   */
+  function addHandGroups(groups) {
+    if (!Array.isArray(groups)) return 0;
+    var added = 0;
+    buildHandsCards(groups.filter(function (g) {
+      return g && typeof g.node === 'string' && Array.isArray(g.hands) && typeof g.grp === 'number';
+    }), true).forEach(function (c) {
+      if (Object.prototype.hasOwnProperty.call(CARD_BY_ID, c.id)) return;
+      CARDS.push(c);
+      CARD_BY_ID[c.id] = c;
+      added++;
+    });
+    return added;
+  }
+
+  /** addHandGroups で足したカードだけを外す。学習記録（保存データ）には触らない */
+  function removeHandGroups() {
+    var n = 0;
+    for (var i = CARDS.length - 1; i >= 0; i--) {
+      if (CARDS[i].deck === 'hands' && CARDS[i].extra) { delete CARD_BY_ID[CARDS[i].id]; CARDS.splice(i, 1); n++; }
+    }
+    return n;
   }
 
   /** addDeck で足したデッキとそのカードだけを外す。学習記録（保存データ）には触らない。同梱のデッキは外せない */
@@ -839,6 +868,8 @@ PD.memo = (function (cardsDep, wizardDep) {
     CARD_BY_ID: CARD_BY_ID,
     addDeck: addDeck,
     removeDeck: removeDeck,
+    addHandGroups: addHandGroups,
+    removeHandGroups: removeHandGroups,
 
     loadState: loadState,
     saveState: saveState,

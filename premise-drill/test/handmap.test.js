@@ -100,5 +100,28 @@ module.exports = {
     assert.strictEqual(hm.handsText(['ATs', 'A9s']), 'ATs・A9s');
     assert.strictEqual(hm.handsText(['AQo', 'KQs', 'TT', 'JTs']), 'TT、KQs、JTs、AQo');
     assert.strictEqual(hm.handsText([]), '');
+
+    // statesKind:'grid'（作り物の小さな場面。R→raise／C→call／M→mix／F→fold）
+    var PDx = globalThis.PD;
+    var H = PDx.range.HANDS;
+    var gg = new Array(170).join('F').split('');
+    gg[H.indexOf('AA')] = 'R'; gg[H.indexOf('KK')] = 'C'; gg[H.indexOf('QQ')] = 'M';
+    PDx.rangeData.tx_hm = { v: 1, grid: gg.join('') };
+    PDx.rangeData.nodes.push({ id: 'tx_hm', label: 'テスト', states: 'tx_hm', statesKind: 'grid', reach: null, raiseLabel: '3ベット' });
+    try {
+      assert.strictEqual(hm.stateOf('tx_hm', 'AA'), 'raise');
+      assert.strictEqual(hm.stateOf('tx_hm', 'KK'), 'call');
+      assert.strictEqual(hm.stateOf('tx_hm', 'QQ'), 'mix');
+      assert.strictEqual(hm.stateOf('tx_hm', 'JJ'), 'fold');
+      assert.strictEqual(hm.stateOf('tx_hm', 'XX'), 'fold', '知らないハンドは fold');
+      assert.strictEqual(hm.rangeWeights('tx_hm', 'call').QQ, 0.5);
+      assert.strictEqual(hm.bucketPct('tx_hm', 'raise').pocket, 100);
+      assert.strictEqual(hm.handView('tx_hm', 'KK').label, 'コール');
+      assert.strictEqual(hm.bucketView('tx_hm', 'call', 'pocket').away.join(), 'AA');
+    } finally {
+      PDx.rangeData.nodes.pop();
+      delete PDx.rangeData.tx_hm;
+    }
+    assert.strictEqual(hm.stateOf('tx_hm', 'AA'), 'fold', '場面が消えれば fold');
   }
 };

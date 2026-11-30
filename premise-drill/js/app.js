@@ -361,7 +361,8 @@ PD.app = (function () {
     p.then(function (ok) {
       if (!ok) return;
       var v = ctx.view;
-      if (v === 'home' || v === 'map' || (v === 'est' && ctx.est && ctx.est.phase === 'setup')) go(v);
+      var memoIdle = !ctx.memo || !Array.isArray(ctx.memo.items) || !ctx.memo.items.length;
+      if (v === 'home' || v === 'map' || (v === 'memo' && memoIdle) || (v === 'est' && ctx.est && ctx.est.phase === 'setup')) go(v);
       loadSolvedEnc(); // 追加レンジが入ったので、暗号化された解の場面も読む（読めたら描き直す）
     }).catch(function () { /* 何も出さない */ });
   }
