@@ -580,7 +580,10 @@ module.exports = {
     buildIp(IPB);
     var ises = S.buildIpSession({ sit: SIT, rng: mulberry(5) });
     assert.strictEqual(ises.length, 10);
-    assert.strictEqual(ises.map(function (x) { return x.type; }).join(''), 'JJQJHRJJHJ', '並び');
+    assert.strictEqual(ises.map(function (x) { return x.type; }).join(''), 'JJHJJHJJHJ', '並び');
+    for (var sdq = 0; sdq < 20; sdq++) {
+      S.buildIpSession({ sit: SIT, rng: mulberry(sdq) }).forEach(function (x) { assert.ok(x.type !== 'Q' && x.type !== 'R', 'Q・R は出さない'); });
+    }
     for (var sd2 = 0; sd2 < 30; sd2++) {
       var s3 = S.buildIpSession({ sit: SIT, n: 10, rng: mulberry(sd2) });
       assert.strictEqual(s3.length, 10);
@@ -599,7 +602,7 @@ module.exports = {
     bitems.forEach(function (it2, k) { brecs = E.recordAnswer(brecs, it2, { ok: k % 2 === 0, unknown: false }, 1000, '2026-11-29'); });
     assert.ok(Object.keys(brecs.stats).every(function (k) { return /^bb_call_btn\|[JQRH]\|/.test(k); }));
     assert.strictEqual(E.statKey(bitems[0]), [SIT, 'J', bitems[0].cat, bitems[0].bcls].join('|'));
-    assert.strictEqual(E.statKey(bitems[2]).split('|')[1], 'Q');
+    assert.strictEqual(E.statKey(S.makeIpItem({ type: 'Q', sit: SIT }, mulberry(1))).split('|')[1], 'Q', '古い記録の Q も読める');
     assert.strictEqual(E.mapData(brecs).total, 0);
     assert.ok(E.catSummary(brecs).every(function (c) { return c.n === 0; }));
     assert.strictEqual(E.hasRecords(brecs), false);
@@ -614,7 +617,7 @@ module.exports = {
     assert.strictEqual(S.ipSummary(withFold).n, 10, 'フォールド判断は ipSummary に入らない');
     assert.strictEqual(S.summary(withFold).n, 1);
     var bsu = S.summarize(bitems, bitems.map(function () { return { ok: true, unknown: false }; }));
-    assert.deepStrictEqual(bsu.byType.map(function (g) { return g.label + g.n; }), ['判断6', '量2', '降ろせるハンド2']);
+    assert.deepStrictEqual(bsu.byType.map(function (g) { return g.label + g.n; }), ['判断7', '降ろせるハンド3']);
     assert.strictEqual(bsu.ok, 10);
     assert.strictEqual(S.summarize(S.buildSession({ sit: SIT, rng: mulberry(3) }), []).byType.length, 0, 'フォールド判断の集計は今まで通り');
 
@@ -839,7 +842,7 @@ module.exports = {
         assert.strictEqual(S.boardIdsIp(key).length, ent.boards, key + ' の全ボードが打つ席で使える');
         var ris = S.buildIpSession({ sit: key, rng: mulberry(12) });
         assert.strictEqual(ris.length, 10);
-        assert.strictEqual(ris.map(function (x) { return x.type; }).join(''), 'JJQJHRJJHJ');
+        assert.strictEqual(ris.map(function (x) { return x.type; }).join(''), 'JJHJJHJJHJ');
         var rs = S.buildSession({ sit: key, rng: mulberry(11) });
         assert.strictEqual(rs.length, 10);
         var mt = S.meta(key);
@@ -881,7 +884,7 @@ module.exports = {
       // 問いの文：席の名前（oopbet は最初の番）
       var jOop = oneIp.filter(function (x) { return x.type === 'J'; })[0];
       assert.strictEqual(jOop.q, 'フロップ、最初の番。このハンドは？');
-      assert.strictEqual(oneIp.filter(function (x) { return x.type === 'Q'; })[0].q, 'このボードで、BB は全体の何%をチェックする？');
+      assert.strictEqual(S.makeIpItem({ type: 'Q', sit: 'btn_call_3bet' }, mulberry(10)).q, 'このボードで、BB は全体の何%をチェックする？');
       assert.strictEqual(one.filter(function (x) { return x.type === 'N'; })[0].q.indexOf('このボードで、BTN は '), 0);
       var jIp = S.buildIpSession({ sit: 'bb_call_btn', rng: mulberry(10) }).filter(function (x) { return x.type === 'J'; })[0];
       assert.strictEqual(jIp.q, 'BB がチェック。このハンドは？');
@@ -889,7 +892,7 @@ module.exports = {
       S.setData('btn_call_3bet', oneBoard('btn_call_3bet', { defSeat: 'SB', betSeat: 'CO', mode: 'ipbet' }));
       assert.strictEqual(S.buildSession({ sit: 'btn_call_3bet', rng: mulberry(9) }).filter(function (x) { return x.type === 'N'; })[0].q.indexOf('このボードで、SB は '), 0);
       var q2 = S.buildIpSession({ sit: 'btn_call_3bet', rng: mulberry(10) });
-      assert.strictEqual(q2.filter(function (x) { return x.type === 'Q'; })[0].q, 'このボードで、CO は全体の何%をチェックする？');
+      assert.strictEqual(S.makeIpItem({ type: 'Q', sit: 'btn_call_3bet' }, mulberry(10)).q, 'このボードで、CO は全体の何%をチェックする？');
       assert.strictEqual(q2.filter(function (x) { return x.type === 'J'; })[0].q, 'SB がチェック。このハンドは？');
       // 使える場面が無ければ null
       S.setData('bb_call_btn', null);

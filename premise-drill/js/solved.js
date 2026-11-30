@@ -23,7 +23,7 @@ PD.solved = (function () {
 
   var SESSION_N = 10;
   var PATTERN = 'DDNDDPDDND';
-  var IP_PATTERN = 'JJQJHRJJHJ';
+  var IP_PATTERN = 'JJHJJHJJHJ';
   var IP_PAIR_SHARE = 0.2;
   var IP_SIZE = 33;
   var DIR = 'data/solved/';
@@ -856,7 +856,7 @@ PD.solved = (function () {
     return null;
   }
 
-  /** buildIpSession({ sit, n, rng }) -> items。並びは J J Q J H R J J H J。直前と同じボードは避ける */
+  /** buildIpSession({ sit, n, rng }) -> items。並びは J J H J J H J J H J（Q・R は出さない。割合は Wizard とずれるため）。直前と同じボードは避ける */
   function buildIpSession(arg, n, rng) {
     var f = (arg && typeof arg === 'object') ? arg : { sit: arg };
     n = f.n || n || SESSION_N;

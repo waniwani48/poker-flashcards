@@ -286,7 +286,7 @@ module.exports = {
     assert.ok(tx.indexOf('①必要fold%=30') >= 0, tx);
     assert.ok(tx.indexOf('②trash=55% ハイカード=25% ペア以上=20%') >= 0, tx);
     assert.ok(tx.indexOf('③ドロー：6,8／守る側に移る 10%（レンジ全体比）／例 86s,64s') >= 0, tx);
-    assert.ok(tx.indexOf('④純air=45%／足りる=足りる／fold組（弱い順）J2o,T5o,Q7o／次の層 無し') >= 0, tx);
+    assert.ok(tx.indexOf('④純air=45%／足りる=足りる／fold組J2o,T5o,Q7o／次の層 無し') >= 0, tx);
     assert.ok(tx.indexOf('⑤2枚チェック BDFD=有 BDSD=無 ガット=無 オープンエンド=無／キッカー 4 のスートはボードに1枚／位置=境界／判定=call／確信度=60%') >= 0, tx);
     assert.strictEqual(tx.split('\n').length, 5);
     assert.ok(tx.indexOf('追加欄') < 0, 'extra 無しで追加欄行が出ている');

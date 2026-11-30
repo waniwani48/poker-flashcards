@@ -314,7 +314,7 @@ module.exports = {
         try { app.estStart(SIT); } finally { Math.random = origRandom; }
         var bm = ctx.est;
         assert.strictEqual(bm.mode, 'bet');
-        assert.strictEqual(bm.items.map(function (x) { return x.type; }).join(''), 'JJQJHRJJHJ');
+        assert.strictEqual(bm.items.map(function (x) { return x.type; }).join(''), 'JJHJJHJJHJ');
         var bcnt = 0;
         function bhtml() { return ui.html(ctx); }
         var seenTypes = {};
@@ -351,6 +351,8 @@ module.exports = {
           ['>ベット<', '>チェック<', '>混ざる<'].forEach(function (w) { assert.ok(hr.indexOf(w) >= 0, '凡例：' + w); });
           assert.strictEqual((hr.match(/data-target="1"/g) || []).length, bi.hero ? 1 : 0);
           assert.ok(hr.indexOf('出どころ：ソルバーで解いた解（シングルレイズドポット・' + nBoards + ' 枚のうちの1枚）。混ざるハンドは出題していません。') >= 0);
+          assert.ok(hr.indexOf('10pt ほどずれることがあります') >= 0, '割合のずれの注記');
+          assert.ok(hr.indexOf('GTO Wizard と3枚のボードで照合済みです（はっきりしたハンドの向きは、すべて一致）。') >= 0, 'bb_call_btn は照合済み');
           var ex = hr.match(/<p class="pd-est-expect">([^<]*)<\/p>/)[1];
           if (bi.type === 'J') assert.strictEqual(ex, '解：' + bi.hero.hand + ' は、ほぼ毎回' + (bi.answer === 'bet' ? 'ベットします。' : 'チェックします。'));
           if (bi.type === 'Q') {
@@ -371,9 +373,9 @@ module.exports = {
           app.estNext();
         }
         assert.strictEqual(bcnt, 10);
-        assert.ok(seenTypes.J && seenTypes.Q && seenTypes.H, 'J・Q・H が出た');
+        assert.ok(seenTypes.J && seenTypes.H && !seenTypes.Q && !seenTypes.R, 'J・H だけが出た');
         var hbd = bhtml();
-        assert.ok(hbd.indexOf('10問 終了') >= 0 && /判断<\/span><span class="pd-mono">\d+\/6</.test(hbd) && /量<\/span><span class="pd-mono">\d+\/2</.test(hbd) && /降ろせるハンド<\/span><span class="pd-mono">\d+\/2</.test(hbd), '内訳 判断6・量2・降ろせるハンド2');
+        assert.ok(hbd.indexOf('10問 終了') >= 0 && /判断<\/span><span class="pd-mono">\d+\/7</.test(hbd) && /降ろせるハンド<\/span><span class="pd-mono">\d+\/3</.test(hbd), '内訳 判断7・降ろせるハンド3');
         assert.ok(/正解 <span[^>]*>8<\/span>\/10/.test(hbd) || /正解 <span[^>]*>\d<\/span>\/10/.test(hbd));
         assert.ok(hbd.indexOf('>もう10問<') >= 0 && hbd.indexOf('data-go="home">ホーム<') >= 0);
         var brec = E.loadRec();
@@ -416,6 +418,7 @@ module.exports = {
         var i3 = ctx.est.items[0];
         app.estPick(i3.answer);
         var h3r = ui.html(ctx);
+        assert.ok(h3r.indexOf('この場面は、GTO Wizard との照合がまだです。') >= 0 && h3r.indexOf('照合済みです') < 0, '3ベットは照合がまだ');
         assert.ok(h3r.indexOf('出どころ：ソルバーで解いた解（3ベットポット・' + n3 + ' 枚のうちの1枚）。混ざるハンドは出題していません。') >= 0);
         assert.ok(h3r.indexOf('3ベット 13bb') >= 0, '前提（その場面の note）');
         assert.ok(ui.flagEntry(i3).ref.indexOf('BTN が BB の 3ベットにコール｜') === 0, ui.flagEntry(i3).ref);
@@ -432,7 +435,7 @@ module.exports = {
         var hj = ui.html(ctx);
         assert.ok(hj.indexOf('フロップ、最初の番。このハンドは？') >= 0 && hj.indexOf('がチェック。このハンドは？') < 0, 'oopbet の問い');
         assert.ok(hj.indexOf('BB が BTN に 3ベット') >= 0 && hj.indexOf('3ベットポット') >= 0, '打つ席のラベルとポット');
-        var qb = b3.items.filter(function (x) { return x.type === 'Q'; })[0];
+        var qb = S.makeIpItem({ type: 'Q', sit: S3 }, mulberry(5));
         assert.strictEqual(qb.q, 'このボードで、BB は全体の何%をチェックする？');
         assert.ok(ui.flagEntry(jb).ref.indexOf('BB が BTN に 3ベット｜') === 0, ui.flagEntry(jb).ref);
         // 同じ開始画面：保存した選択で始まる（ホームの主ボタン）
@@ -505,9 +508,9 @@ module.exports = {
         assert.ok(/data-kind="fold"\]\s*\{[^}]*--hm-stripe/.test(css), 'フォールドは地紋つき（色だけに頼らない）');
         var idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
         var sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-        assert.ok(idx.indexOf('js/solved.js?v=37') >= 0 && idx.indexOf('?v=31') < 0, 'index.html は v=37');
+        assert.ok(idx.indexOf('js/solved.js?v=38') >= 0 && idx.indexOf('?v=31') < 0, 'index.html は v=38');
         assert.ok(idx.indexOf('js/est.js?') < idx.indexOf('js/solved.js?') && idx.indexOf('js/solved.js?') < idx.indexOf('js/ui/memo.js?') && idx.indexOf('js/solved.js?') < idx.indexOf('js/ui/est.js?'), 'est の後・ui より前');
-        assert.ok(sw.indexOf("'./js/solved.js'") >= 0 && /var V = '37'/.test(sw));
+        assert.ok(sw.indexOf("'./js/solved.js'") >= 0 && /var V = '38'/.test(sw));
         assert.ok(idx.indexOf('rank.js') < 0 && sw.indexOf('rank.js') < 0, 'rank.js は外れている');
         assert.ok(!fs.existsSync(path.join(JS, 'rank.js')));
         var core = sw.slice(sw.indexOf('var CORE'), sw.indexOf('];', sw.indexOf('var CORE')));

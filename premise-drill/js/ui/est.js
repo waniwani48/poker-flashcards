@@ -29,6 +29,9 @@ PD.ui.est = (function () {
   var HOW_BET = 'ソルバーで実際に解いたボードから出します。打つ側の席で、ベットするかチェックするかを答えます。相手が何をフォールドするかを見る問題も混ざります（10問）。';
   var NO_DATA = '解いたデータを読み込めませんでした。通信できる場所で開き直してください。';
   var SOURCE_NOTE = '混ざるハンドは出題していません。';
+  var RATE_NOTE = 'この表の割合は、ベットサイズが 33% と 75% の2種類だけの解のものです。GTO Wizard（サイズが4種類）とは 10pt ほどずれることがあります。数字は覚えず、どの区分がよく打つかだけを見てください。';
+  var CHECKED_NOTE = 'GTO Wizard と3枚のボードで照合済みです（はっきりしたハンドの向きは、すべて一致）。';
+  var UNCHECKED_NOTE = 'この場面は、GTO Wizard との照合がまだです。';
   var BTN_LABEL = { fold: 'フォールド', keep: '続ける', bet: 'ベット', check: 'チェック' };
   var BL_MORE = 'このハンドを持っていると、相手のフォールドは少し増えます（相手が続けるハンドの一部を、自分が持っているため）。';
   var BL_LESS = 'このハンドを持っていると、相手のフォールドは少し減ります（相手がフォールドするハンドの一部を、自分が持っているため）。';
@@ -231,7 +234,7 @@ PD.ui.est = (function () {
     }).join('');
     return (
       '<div class="pd-est-bandwrap">' +
-        '<div class="pd-est-band" role="img" aria-label="' + esc('内訳（弱い順）：' + summary) + '">' + segs + '</div>' +
+        '<div class="pd-est-band" role="img" aria-label="' + esc('内訳：' + summary) + '">' + segs + '</div>' +
       '</div>' +
       '<ul class="pd-est-legend">' + legend + '</ul>'
     );
@@ -316,7 +319,8 @@ PD.ui.est = (function () {
     return '<table class="pd-est-ctab">' +
       '<caption class="pd-small pd-mute">このボードでの、区分ごとの様子</caption>' +
       '<thead><tr><th scope="col">区分</th><th scope="col">レンジに占める割合</th><th scope="col">ベットする割合</th></tr></thead>' +
-      '<tbody>' + body + '</tbody></table>';
+      '<tbody>' + body + '</tbody></table>' +
+      '<p class="pd-small pd-mute pd-est-note pd-est-ratenote">' + esc(RATE_NOTE) + '</p>';
   }
 
   /** 打つ側の13×13のレンジ表（ベット／チェック／混ざる） */
@@ -369,7 +373,7 @@ PD.ui.est = (function () {
 
   function solvedSourceLine(item) {
     var S = solvedApi();
-    return '出どころ：ソルバーで解いた解（' + S.meta(item.sit).potName + '・' + S.count(item.sit) + ' 枚のうちの1枚）。' + SOURCE_NOTE;
+    return '出どころ：ソルバーで解いた解（' + S.meta(item.sit).potName + '・' + S.count(item.sit) + ' 枚のうちの1枚）。' + SOURCE_NOTE + (item.sit === 'bb_call_btn' ? CHECKED_NOTE : UNCHECKED_NOTE);
   }
 
   /** その場面の前提（データの note）。無ければ空 */

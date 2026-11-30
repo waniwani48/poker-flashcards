@@ -485,7 +485,7 @@ PD.sheet = (function () {
         case 'f4':
           x = v.f4 || {};
           lines.push('④純air=' + fmtPct(x.pureAirPct) + '／足りる=' + (ENOUGH_LABEL[x.enough] || '未記入') +
-            '／fold組（弱い順）' + fmtList(x.foldList) + '／次の層 ' + fmtList(x.nextLayer));
+            '／fold組' + fmtList(x.foldList) + '／次の層 ' + fmtList(x.nextLayer));
           break;
         case 'f5':
           x = v.f5 || {};
