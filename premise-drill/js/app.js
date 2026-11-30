@@ -362,6 +362,7 @@ PD.app = (function () {
       if (!ok) return;
       var v = ctx.view;
       if (v === 'home' || v === 'map' || (v === 'est' && ctx.est && ctx.est.phase === 'setup')) go(v);
+      loadSolvedEnc(); // 追加レンジが入ったので、暗号化された解の場面も読む（読めたら描き直す）
     }).catch(function () { /* 何も出さない */ });
   }
 
@@ -834,6 +835,17 @@ PD.app = (function () {
     });
   }
 
+  /** 解いたデータの読み込みが終わったあと：開始画面なら選択を寄せ直し、home／est（開始画面だけ）／map／truth を描き直す。出題中は描き直さない */
+  function afterSolvedLoad(ok) {
+    if (!ok) return ok;
+    var v = ctx.view;
+    var m = ctx.est;
+    // 開始画面のまま読み込みが終わったら、選択を使える場面に寄せ直す
+    if (v === 'est' && m && m.phase === 'setup' && (m.mode === 'rank' || m.mode === 'bet')) m.sel = solvedSel(m.mode, m.sel);
+    if (v === 'home' || v === 'map' || v === 'truth' || (v === 'est' && m && m.phase === 'setup')) go(v);   // truth は、読み込み前の判定を作り直して描き直す
+    return ok;
+  }
+
   /** 解いたデータを読み込む。終わったら home／est（開始画面だけ）／map を描き直す。出題中は描き直さない。失敗は何も出さない */
   function loadSolved() {
     var S = solvedApi();
@@ -841,18 +853,20 @@ PD.app = (function () {
     var p;
     try { p = S.loadAll(); } catch (e) { return null; }
     if (!p || typeof p.then !== 'function') return null;
-    var done = p.then(function (ok) {
-      if (!ok) return ok;
-      var v = ctx.view;
-      var m = ctx.est;
-      // 開始画面のまま読み込みが終わったら、選択を使える場面に寄せ直す
-      if (v === 'est' && m && m.phase === 'setup' && (m.mode === 'rank' || m.mode === 'bet')) m.sel = solvedSel(m.mode, m.sel);
-      if (v === 'home' || v === 'map' || v === 'truth' || (v === 'est' && m && m.phase === 'setup')) go(v);   // truth は、読み込み前の判定を作り直して描き直す
-      return ok;
-    }).catch(function () { return false; });
+    var done = p.then(afterSolvedLoad).catch(function () { return false; });
     solvedLoading = done;
     done.then(function () { if (solvedLoading === done) solvedLoading = null; });
     return done;
+  }
+
+  /** 暗号化された場面（BB vs UTG・HJ・CO・SB）を読み込む。追加レンジの取り込み後に呼ぶ。開けない状態なら何も起きない */
+  function loadSolvedEnc() {
+    var S = solvedApi();
+    if (!S || typeof S.loadEnc !== 'function') return null;
+    var p;
+    try { p = S.loadEnc(); } catch (e) { return null; }
+    if (!p || typeof p.then !== 'function') return null;
+    return p.then(afterSolvedLoad).catch(function () { return false; });
   }
 
   /** 開始画面へ。mode（'count'｜'rank'＝フォールド判断｜'bet'＝ベット判断）を渡すとそれに切り替えて覚える。省略は前回の方（解いたデータが無ければ内訳当て） */
@@ -1198,6 +1212,7 @@ PD.app = (function () {
     estOpen: estOpen,
     estMode: estMode,
     loadSolved: loadSolved,
+    loadSolvedEnc: loadSolvedEnc,
     estSelect: estSelect,
     estStart: estStart,
     estPick: estPick,

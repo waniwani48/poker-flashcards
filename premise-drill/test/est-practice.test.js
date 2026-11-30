@@ -467,7 +467,7 @@ module.exports = {
       var idxHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
       var swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
       assert.ok(idxHtml.indexOf('?v=26') < 0, 'index.html に ?v=26 が残っていない');
-      assert.ok(idxHtml.indexOf('?v=38') >= 0 && idxHtml.indexOf('?v=31') < 0 && /var V = '38'/.test(swJs));
+      assert.ok(idxHtml.indexOf('?v=39') >= 0 && idxHtml.indexOf('?v=31') < 0 && /var V = '39'/.test(swJs));
     } finally {
       globalThis.setTimeout = realSet;
       globalThis.clearTimeout = realClear;

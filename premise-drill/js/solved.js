@@ -8,6 +8,8 @@
 //   decodeIp / ipCellView / makeIpItem / buildIpSession / ipSummary : 打つ側（ベット判断）。J＝判断／Q＝チェックの量／R＝区分のベット率／H＝降ろせるハンドの中身
 //   load / loadMore / count / loadedCount : 分割ファイル（chunks）を1つずつ足していく
 //   makeItem / buildSession   : 出題。D＝判断（フォールドか続けるか）／N＝全体のフォールド量／P＝区分ごとのフォールド割合
+//   loadEnc / unloadEnc      : 暗号化された場面（data/solved/index-x.json と <sit>.<k>.enc.json）。講座ノートの鍵で開く（PD.notes.decryptOther）。
+//                              鍵が無い・復号に失敗・追加レンジ（PD.rangesX）が未取り込みなら、その場面は存在しない扱い（sits() に出ない・count 0・例外も出さない）
 //   summary(rec) / summarize  : 記録（PD.est の pd_est_v1）と終了画面の集計
 // コンボの並び順（データ生成側と同じ）：PD.range.HAND_GRID を行→列の順に回し、重み > 0 のハンド（同梱レンジ bb_vs_btn_25）を
 //   PD.est.expand の順に並べる。ボードのカードと重なるコンボは飛ばす。
@@ -27,6 +29,7 @@ PD.solved = (function () {
   var IP_PAIR_SHARE = 0.2;
   var IP_SIZE = 33;
   var DIR = 'data/solved/';
+  var ENC_INDEX = 'index-x.json';
   var SIZES = [33, 75];
   var EPS = 1e-9;
   var BANDS = ['0-25', '25-50', '50-75', '75-100'];
@@ -43,10 +46,17 @@ PD.solved = (function () {
   var TYPE_LABEL = { D: '判断', N: '量', P: '量', J: '判断', Q: '量', R: '量', H: '降ろせるハンド' };
 
   var ALL = 'all';
+  /**
+   * ベット判断（打つ側の出題）に出さない場面。GTO Wizard と照合したら、ベットかチェックかの向きが逆のハンドの種類が見つかった
+   * （bb_call_hj は3種類、btn_call_3bet は1種類。2026-11-30）。フォールド判断（受ける側）には今まで通り出る。
+   * ipSits（場面選び・おまかせ）と makeIpItem／buildIpSession（明示の場面も）の両方で外す。
+   */
+  var BET_EXCLUDED_SITS = ['bb_call_hj', 'btn_call_3bet'];
+  function betExcluded(sit) { return BET_EXCLUDED_SITS.indexOf(sit) >= 0; }
   var DEFAULT_META = { ipSit: 'btn_open', mode: 'ipbet', potName: 'シングルレイズドポット', defSeat: 'BB', betSeat: 'BTN' };
   var META_KEYS = ['ipSit', 'mode', 'potName', 'defSeat', 'betSeat'];
 
-  var store = {};          // sit -> { boards, note, ipSit, mode, potName, defSeat, betSeat, total, entry, loaded, pending, decoded, decodedIp, usable, usableIp }
+  var store = {};          // sit -> { enc（暗号化された場面なら true）, boards, note, ipSit, mode, potName, defSeat, betSeat, total, entry, loaded, pending, decoded, decodedIp, usable, usableIp }
   var fetcher = null;      // テスト用の差し替え
 
   function est() { return PD.est; }
@@ -62,6 +72,21 @@ PD.solved = (function () {
 
   // ---------------------------------------------------------------- 読み込み
 
+  /** 暗号化された場面を開ける状態か（鍵があり、追加レンジが取り込まれている） */
+  function encReady() {
+    var n = PD.notes;
+    var x = PD.rangesX;
+    return !!(n && typeof n.decryptOther === 'function' && x && typeof x.isLoaded === 'function' && x.isLoaded());
+  }
+
+  /** 場面の中身。暗号化された場面は、いま開けられる状態でなければ無いものとして扱う */
+  function st(sit) {
+    var s = store[sit];
+    if (!s) return null;
+    if (s.enc && !encReady()) return null;
+    return s;
+  }
+
   function setFetch(fn) { fetcher = typeof fn === 'function' ? fn : null; }
 
   function getFetch() {
@@ -72,7 +97,7 @@ PD.solved = (function () {
   function validObj(o) { return !!o && typeof o === 'object' && o.boards && typeof o.boards === 'object'; }
 
   function newStore() {
-    return { boards: {}, note: '', ipSit: '', mode: '', potName: '', defSeat: '', betSeat: '', total: null, entry: null, loaded: {}, pending: {}, decoded: {}, decodedIp: {}, usable: null, usableIp: null, canon: null };
+    return { enc: false, boards: {}, note: '', ipSit: '', mode: '', potName: '', defSeat: '', betSeat: '', total: null, entry: null, loaded: {}, pending: {}, decoded: {}, decodedIp: {}, usable: null, usableIp: null, canon: null };
   }
 
   /** 分割（または全体）のボードを手元に足す。同じボードは新しい方で置き換え、展開済みの結果は捨てる */
@@ -111,17 +136,22 @@ PD.solved = (function () {
     return out;
   }
 
-  /** 1ファイルを ?d=<stamp> 付きで読んで足す。失敗は false */
-  function fetchChunk(sit, ent, file) {
+  /** 1ファイルを ?d=<stamp> 付きで読んで足す。enc なら復号してから足す（開けなければ足さない）。失敗は false */
+  function fetchChunk(sit, ent, file, enc) {
     var f = getFetch();
     if (!f) return Promise.resolve(false);
+    if (enc && !encReady()) return Promise.resolve(false);
     var url = DIR + file + '?d=' + encodeURIComponent(ent.stamp === undefined ? '' : ent.stamp);
     try {
       return Promise.resolve(f(url)).then(function (r2) {
         if (!r2 || !r2.ok) return false;
-        return r2.json().then(function (obj) {
+        return r2.json().then(function (raw) {
+          return enc ? PD.notes.decryptOther(raw) : raw;
+        }).then(function (obj) {
           if (!validObj(obj)) return false;
+          if (enc && !encReady()) return false; // 読んでいる間にロックされた
           var s = store[sit] || (store[sit] = newStore());
+          s.enc = !!enc;
           s.entry = ent;
           s.total = typeof ent.boards === 'number' ? ent.boards : null;
           if (typeof ent.note === 'string' && ent.note && !s.note) s.note = ent.note;
@@ -158,61 +188,94 @@ PD.solved = (function () {
     }
   }
 
-  function loadFrom(idx, sit, rng) {
+  function loadFrom(idx, sit, rng, enc) {
     var ent = idx && idx.sits && idx.sits[sit];
     if (!ent) return Promise.resolve(false);
     var files = chunkFiles(ent);
     if (!files.length) {
-      if (!ent.file) return Promise.resolve(false);
-      return fetchChunk(sit, ent, ent.file);
+      if (!ent.file || enc) return Promise.resolve(false);
+      return fetchChunk(sit, ent, ent.file, false);
     }
     var s = store[sit];
     var left = files.filter(function (x) { return !(s && s.loaded[x]); });
     if (!left.length) { s.entry = ent; s.total = typeof ent.boards === 'number' ? ent.boards : s.total; return Promise.resolve(true); }
-    return fetchChunk(sit, ent, pickOne(left, rng));
+    return fetchChunk(sit, ent, pickOne(left, rng), enc);
   }
 
-  /** 索引にある全場面について、分割を1つずつ読む。1つでも読めたら true。失敗は reject しない */
+  /** 索引にある全場面について、分割を1つずつ読む。1つでも読めたら true。失敗は reject しない。暗号化された場面も（開けられれば）続けて読む */
   function loadAll(rng) {
     return withIndex(function (idx) {
       var keys = (idx && idx.sits) ? Object.keys(idx.sits) : [];
       if (!keys.length) return false;
       return Promise.all(keys.map(function (k) {
-        return loadFrom(idx, k, rng).catch(function () { return false; });
+        return loadFrom(idx, k, rng, false).catch(function () { return false; });
       })).then(function (oks) { return oks.some(function (x) { return x === true; }); });
+    }).then(function (ok) {
+      return loadEnc(rng).then(function (ok2) { return ok || ok2; });
     });
+  }
+
+  /**
+   * 暗号化された場面（index-x.json）を読む。開けない状態（鍵なし・追加レンジ未取り込み）なら通信もせず false。
+   * 登録簿に無い場面は読まない。失敗は reject せず false
+   */
+  function loadEnc(rng) {
+    if (!encReady()) return Promise.resolve(false);
+    var f = getFetch();
+    if (!f) return Promise.resolve(false);
+    try {
+      return Promise.resolve(f(DIR + ENC_INDEX, { cache: 'no-cache' })).then(function (res) {
+        if (!res || !res.ok) return false;
+        return res.json().then(function (idx) {
+          var keys = (idx && idx.sits) ? Object.keys(idx.sits) : [];
+          var E = est();
+          keys = keys.filter(function (k) { return !!(E && typeof E.sitById === 'function' && E.sitById(k)); });
+          if (!keys.length) return false;
+          return Promise.all(keys.map(function (k) {
+            return loadFrom(idx, k, rng, true).catch(function () { return false; });
+          })).then(function (oks) { return oks.some(function (x) { return x === true; }); });
+        });
+      }).catch(function () { return false; });
+    } catch (e) {
+      return Promise.resolve(false);
+    }
+  }
+
+  /** 暗号化された場面をメモリから外す（ロックしたとき） */
+  function unloadEnc() {
+    Object.keys(store).forEach(function (k) { if (store[k] && store[k].enc) delete store[k]; });
   }
 
   /** まだ読んでいない分割を1つ読む（無ければ何もしない＝false）。待たなくてよい */
   function loadMore(sit, rng) {
-    var s = store[sit];
+    var s = st(sit);
     if (!s || !s.entry) return Promise.resolve(false);
     var left = chunkFiles(s.entry).filter(function (x) { return !s.loaded[x] && !s.pending[x]; });
     if (!left.length) return Promise.resolve(false);
     var file = pickOne(left, rng);
     s.pending[file] = true;
-    return fetchChunk(sit, s.entry, file).then(function (ok) { delete s.pending[file]; return ok; });
+    return fetchChunk(sit, s.entry, file, s.enc).then(function (ok) { delete s.pending[file]; return ok; });
   }
 
-  function has(sit) { return !!store[sit]; }
+  function has(sit) { return !!st(sit); }
 
   /** 解いたボードの総数（索引の数。索引が無ければ読み込み済みの数） */
   function count(sit) {
-    var s = store[sit];
+    var s = st(sit);
     if (!s) return 0;
     var n = usableIds(sit).length;
     return (typeof s.total === 'number' && s.total > n) ? s.total : n;
   }
 
   /** 読み込み済みで使えるボードの数 */
-  function loadedCount(sit) { return store[sit] ? usableIds(sit).length : 0; }
+  function loadedCount(sit) { return st(sit) ? usableIds(sit).length : 0; }
 
-  function note(sit) { return (store[sit] && store[sit].note) || ''; }
+  function note(sit) { return (st(sit) && store[sit].note) || ''; }
 
   /** 打つ側のシチュエーション id（データに無ければ btn_open） */
-  function ipSit(sit) { return (store[sit] && store[sit].ipSit) || DEFAULT_META.ipSit; }
+  function ipSit(sit) { return (st(sit) && store[sit].ipSit) || DEFAULT_META.ipSit; }
 
-  function metaVal(sit, k) { return (store[sit] && store[sit][k]) || DEFAULT_META[k]; }
+  function metaVal(sit, k) { return (st(sit) && store[sit][k]) || DEFAULT_META[k]; }
 
   /** 場面の情報 { ipSit, mode:'ipbet'|'oopbet', potName, defSeat, betSeat, note, count, loaded } */
   function meta(sit) {
@@ -233,16 +296,16 @@ PD.solved = (function () {
   }
 
   /** データを読み込めた場面（フォールド判断の出題ができるもの） */
-  function sits() { return sortSits(Object.keys(store).filter(function (k) { return usableIds(k).length > 0; })); }
+  function sits() { return sortSits(Object.keys(store).filter(function (k) { return !!st(k) && usableIds(k).length > 0; })); }
 
   /** 打つ席の出題ができる場面 */
-  function ipSits() { return sortSits(Object.keys(store).filter(function (k) { return boardIdsIp(k).length > 0; })); }
+  function ipSits() { return sortSits(Object.keys(store).filter(function (k) { return !betExcluded(k) && !!st(k) && boardIdsIp(k).length > 0; })); }
 
   /** データにあるボードの id（順は保存順）。数が合わず使えないものは含めない */
-  function boardIds(sit) { return store[sit] ? usableIds(sit) : []; }
+  function boardIds(sit) { return st(sit) ? usableIds(sit) : []; }
 
   function usableIds(sit) {
-    var s = store[sit];
+    var s = st(sit);
     if (!s) return [];
     if (!s.usable) {
       s.usable = Object.keys(s.boards).filter(function (b) { return !!decode(sit, b); });
@@ -252,7 +315,7 @@ PD.solved = (function () {
 
   /** 打つ側の出題に使えるボード（decodeIp が通るもの） */
   function boardIdsIp(sit) {
-    var s = store[sit];
+    var s = st(sit);
     if (!s) return [];
     if (!s.usableIp) {
       s.usableIp = Object.keys(s.boards).filter(function (b) { return !!decodeIp(sit, b); });
@@ -296,7 +359,7 @@ PD.solved = (function () {
    *   ボードが無い・コンボ数が n と合わない・状態の文字列の長さが合わない場合は null
    */
   function decode(sit, board) {
-    var s = store[sit];
+    var s = st(sit);
     if (!s) return null;
     if (Object.prototype.hasOwnProperty.call(s.decoded, board)) return s.decoded[board];
     var out = build(sit, s, board);
@@ -327,7 +390,7 @@ PD.solved = (function () {
    *   打つ側（登録簿の ipSit）のコンボの並びで読む。ipn・ips の数が合わなければ null
    */
   function decodeIp(sit, board) {
-    var s = store[sit];
+    var s = st(sit);
     if (!s) return null;
     if (Object.prototype.hasOwnProperty.call(s.decodedIp, board)) return s.decodedIp[board];
     var out = buildIp(sit, s, board);
@@ -655,7 +718,7 @@ PD.solved = (function () {
    *   board は解のボードの id。perm は「渡されたボードのスート → 解のボードのスート」。size が解に無ければ null
    */
   function lookup(sit, board, size) {
-    var s = store[sit];
+    var s = st(sit);
     var str = cardStr(board);
     if (!s || str.length !== 6) return null;
     var idx = canonIndex(s);
@@ -837,7 +900,7 @@ PD.solved = (function () {
   function makeIpItem(spec, rng) {
     var sit0 = spec && spec.sit;
     var r = rnd(rng);
-    var list = sit0 === ALL ? ipSits() : (boardIdsIp(sit0).length ? [sit0] : []);
+    var list = sit0 === ALL ? ipSits() : (!betExcluded(sit0) && boardIdsIp(sit0).length ? [sit0] : []);
     if (!list.length) return null;
     var type = (spec && (spec.type === 'Q' || spec.type === 'R' || spec.type === 'H')) ? spec.type : 'J';
     for (var tries = 0; tries < 30; tries++) {
@@ -984,9 +1047,12 @@ PD.solved = (function () {
     setFetch: setFetch,
     load: load,
     loadAll: loadAll,
+    loadEnc: loadEnc,
+    unloadEnc: unloadEnc,
     meta: meta,
     sits: sits,
     ipSits: ipSits,
+    BET_EXCLUDED_SITS: BET_EXCLUDED_SITS,
     loadMore: loadMore,
     setData: setData,
     has: has,

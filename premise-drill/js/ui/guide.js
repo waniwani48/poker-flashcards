@@ -129,9 +129,10 @@ PD.ui.guide = (function () {
         ul([
           '<strong>答えは、ソルバーで解いた解です</strong>。アプリの目安の並びで決めた答えではありません。答え合わせでは、区分ごとの表と、13×13のレンジ表で、そのボードの全体を見られます。',
           'シングルレイズドポットと 3ベットポットがあります。場面は最初の画面で選べます。',
+          '講座ノートを開けていると、BB vs UTG・HJ・CO・SB の場面も選べます。',
           '<strong>前提があります</strong>。場面ごとの前提は、開始画面と答え合わせに出ます。たとえばシングルレイズドポットは、次のとおりです。' + (solvedNote ? esc(solvedNote) : ''),
           '<strong>混ざるハンドは出しません</strong>。フォールドと続けるが入り混じるハンドは、答えを1つに決められないので、出題していません。レンジ表では「混ざる」と表示します。',
-          'BTN 対 BB のシングルレイズドポットは、GTO Wizard と3枚のボードで照合しました。はっきりしたハンドのフォールド／続けるは、すべて一致しています。3ベットポットは照合がまだです。',
+          'GTO Wizard と照合しました（BTN 対 BB は3枚、BB 対 UTG・HJ・CO・SB は各2枚、3ベットポットは1枚のボード）。ハンドの種類ごとに比べて、はっきりした種類のフォールド／続けるは、すべて一致しています。',
           '内訳の見積もりと<strong>交互にやる</strong>と効きます。内訳で「降りる原資がどれだけあるか」をつかみ、フォールド判断で「自分のハンドはどちら側か」を確かめる、という順です。'
         ])
       );
@@ -146,7 +147,9 @@ PD.ui.guide = (function () {
           '<strong>答えは、ソルバーで解いた解です</strong>。アプリの目安の並びで決めた答えではありません。ベットとチェックが入り混じるハンドは、答えを1つに決められないので、判断の問題には出しません。',
           '<strong>降ろせるハンドの見方</strong>：相手がフォールドするハンドのうち、いま自分に勝っているものが少ないなら、打っても得が小さくなります。降ろしたいのは、自分より強いハンドです。',
           'シングルレイズドポットと 3ベットポットがあります。場面は最初の画面で選べます。',
+          '講座ノートを開けていると、BB vs UTG・CO・SB の場面も選べます。',
           '<strong>割合を当てる問題は出しません</strong>。この解はベットサイズが 33% と 75% の2種類だけで、GTO Wizard（4種類）とはベットの割合が 10pt ほどずれるためです。ハンドごとの「ベットかチェックか」は、はっきりしたハンドで一致することを確かめています。',
+          '<strong>出す場面を絞っています</strong>。HJ のオープンと 3ベットポットは、GTO Wizard と向きが逆のハンドが見つかったので、ベット判断には出していません。出題するのは、ベットかチェックかが 95% 以上はっきりしているハンドだけです。',
           '<strong>前提があります</strong>。場面ごとの前提は、開始画面と答え合わせに出ます。' + (betNote ? 'たとえばシングルレイズドポットは、次のとおりです。' + esc(betNote) : '')
         ])
       );
@@ -535,6 +538,10 @@ PD.ui.guide = (function () {
         var rx = PD.rangesX;
         var q = (rx && typeof rx.restore === 'function') ? Promise.resolve().then(function () { return rx.restore(); }).catch(function () { return false; }) : Promise.resolve(false);
         return q.then(function () {
+          // 暗号化された解の場面（BB vs UTG・HJ・CO・SB）も開く（失敗しても解錠は有効）
+          var sv = PD.solved;
+          return (sv && typeof sv.loadEnc === 'function') ? Promise.resolve().then(function () { return sv.loadEnc(); }).catch(function () { return false; }) : false;
+        }).then(function () {
           // 偏りカードも同じ鍵で開く（失敗しても解錠は有効）
           var bx = PD.biasX;
           return (bx && typeof bx.restore === 'function') ? Promise.resolve().then(function () { return bx.restore(); }).catch(function () { return false; }) : false;
@@ -574,6 +581,7 @@ PD.ui.guide = (function () {
       } else if (act === 'notes-lock') {
         if (PD.notes && typeof PD.notes.lock === 'function') PD.notes.lock();
         if (PD.rangesX && typeof PD.rangesX.unload === 'function') PD.rangesX.unload();
+        if (PD.solved && typeof PD.solved.unloadEnc === 'function') PD.solved.unloadEnc();
         if (PD.biasX && typeof PD.biasX.unload === 'function') PD.biasX.unload();
         if (typeof ctx.go === 'function') ctx.go('guide');
       } else if (act === 'guide-back') {

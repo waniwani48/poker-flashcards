@@ -30,7 +30,12 @@ PD.ui.est = (function () {
   var NO_DATA = '解いたデータを読み込めませんでした。通信できる場所で開き直してください。';
   var SOURCE_NOTE = '混ざるハンドは出題していません。';
   var RATE_NOTE = 'この表の割合は、ベットサイズが 33% と 75% の2種類だけの解のものです。GTO Wizard（サイズが4種類）とは 10pt ほどずれることがあります。数字は覚えず、どの区分がよく打つかだけを見てください。';
-  var CHECKED_NOTE = 'GTO Wizard と3枚のボードで照合済みです（はっきりしたハンドの向きは、すべて一致）。';
+  /** GTO Wizard と照合済みの場面（受ける側の id → 照合したボードの枚数）。フォールド判断・ベット判断で別。照合したら足す */
+  var CHECKED_SITS = { fold: { bb_call_btn: 3, bb_call_utg: 2, bb_call_hj: 2, bb_call_co: 2, bb_call_sb: 2, btn_call_3bet: 1 }, bet: { bb_call_btn: 3, bb_call_utg: 1, bb_call_co: 1, bb_call_sb: 1 } };
+  function checkedNote(item) {
+    var n = CHECKED_SITS[isBet(item) ? 'bet' : 'fold'][item.sit];
+    return n ? 'GTO Wizard と' + n + '枚のボードで照合済みです（ハンドの種類ごとに比べて、はっきりした種類の向きは、すべて一致）。' : UNCHECKED_NOTE;
+  }
   var UNCHECKED_NOTE = 'この場面は、GTO Wizard との照合がまだです。';
   var BTN_LABEL = { fold: 'フォールド', keep: '続ける', bet: 'ベット', check: 'チェック' };
   var BL_MORE = 'このハンドを持っていると、相手のフォールドは少し増えます（相手が続けるハンドの一部を、自分が持っているため）。';
@@ -373,7 +378,7 @@ PD.ui.est = (function () {
 
   function solvedSourceLine(item) {
     var S = solvedApi();
-    return '出どころ：ソルバーで解いた解（' + S.meta(item.sit).potName + '・' + S.count(item.sit) + ' 枚のうちの1枚）。' + SOURCE_NOTE + (item.sit === 'bb_call_btn' ? CHECKED_NOTE : UNCHECKED_NOTE);
+    return '出どころ：ソルバーで解いた解（' + S.meta(item.sit).potName + '・' + S.count(item.sit) + ' 枚のうちの1枚）。' + SOURCE_NOTE + checkedNote(item);
   }
 
   /** その場面の前提（データの note）。無ければ空 */

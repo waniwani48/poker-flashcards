@@ -771,7 +771,10 @@ module.exports = {
       var real = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'solved', 'bb_call_btn.json'), 'utf8'));
       var idx = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'solved', 'index.json'), 'utf8'));
       assert.ok(idx.sits[SIT] && idx.sits[SIT].file === 'bb_call_btn.json');
-      assert.strictEqual(idx.sits[SIT].boards, Object.keys(real.boards).length, '索引のボード数');
+      // 総数は索引＝各分割の合計（何枚・何分割でもよい）。旧形式のファイルは先頭の分割のコピー
+      assert.ok(Array.isArray(idx.sits[SIT].chunks) && idx.sits[SIT].chunks.length >= 1);
+      assert.strictEqual(idx.sits[SIT].boards, idx.sits[SIT].chunks.reduce(function (a, c) { return a + c.boards; }, 0), '索引のボード数＝各分割の合計');
+      assert.strictEqual(Object.keys(real.boards).length, idx.sits[SIT].chunks[0].boards, '旧形式は先頭の分割と同じ枚数');
       assert.ok(typeof real.note === 'string' && real.note.length > 0);
       S.setData(SIT, real);
       var ids = Object.keys(real.boards);
@@ -841,8 +844,12 @@ module.exports = {
         assert.strictEqual(S.boardIds(key).length, ent.boards, key + ' の全ボードが受ける席で使える');
         assert.strictEqual(S.boardIdsIp(key).length, ent.boards, key + ' の全ボードが打つ席で使える');
         var ris = S.buildIpSession({ sit: key, rng: mulberry(12) });
-        assert.strictEqual(ris.length, 10);
-        assert.strictEqual(ris.map(function (x) { return x.type; }).join(''), 'JJHJJHJJHJ');
+        if (S.BET_EXCLUDED_SITS.indexOf(key) >= 0) {
+          assert.strictEqual(ris.length, 0, key + ' はベット判断に出さない');
+        } else {
+          assert.strictEqual(ris.length, 10);
+          assert.strictEqual(ris.map(function (x) { return x.type; }).join(''), 'JJHJJHJJHJ');
+        }
         var rs = S.buildSession({ sit: key, rng: mulberry(11) });
         assert.strictEqual(rs.length, 10);
         var mt = S.meta(key);
@@ -850,7 +857,8 @@ module.exports = {
           [ent.ipSit, ent.mode, ent.potName, ent.defSeat, ent.betSeat, ent.note, ent.boards, ent.boards], key + ' の meta');
       });
       assert.deepStrictEqual(S.sits(), ['bb_call_btn', 'btn_call_3bet'], 'データのある場面（登録簿の順）');
-      assert.deepStrictEqual(S.ipSits(), ['bb_call_btn', 'btn_call_3bet']);
+      assert.deepStrictEqual(S.BET_EXCLUDED_SITS.slice().sort(), ['bb_call_hj', 'btn_call_3bet'], 'ベット判断に出さない場面');
+      assert.deepStrictEqual(S.ipSits(), ['bb_call_btn'], '3ベットポットはベット判断の場面に出ない（フォールド判断には出る）');
 
       // ---- 複数場面：'all'・席の名前・ボード1枚 ----
       var oneBoard = function (key, seats) {
@@ -870,7 +878,7 @@ module.exports = {
       var mixIp = S.buildIpSession({ sit: 'all', n: 40, rng: mulberry(6) });
       var seenIpSits = {};
       mixIp.forEach(function (x) { seenIpSits[x.sit] = true; assert.strictEqual(x.ipSit, S.meta(x.sit).ipSit); });
-      assert.ok(seenIpSits.bb_call_btn && seenIpSits.btn_call_3bet, "打つ席の 'all' も両方");
+      assert.ok(seenIpSits.bb_call_btn && !seenIpSits.btn_call_3bet, "打つ席の 'all' に除外した場面は出ない");
       // 場面を等確率で選ぶ（ボード数に比例しない）
       var many = S.buildSession({ sit: 'all', n: 400, rng: mulberry(8) });
       var c3 = many.filter(function (x) { return x.sit === 'btn_call_3bet'; }).length;
@@ -879,6 +887,11 @@ module.exports = {
       var one = S.buildSession({ sit: 'btn_call_3bet', rng: mulberry(9) });
       assert.strictEqual(one.length, 10);
       assert.ok(one.every(function (x) { return x.board === Object.keys(realBySit.btn_call_3bet.boards)[0]; }));
+      // 除外した場面は、明示しても出題を作らない
+      assert.strictEqual(S.buildIpSession({ sit: 'btn_call_3bet', rng: mulberry(10) }).length, 0);
+      assert.strictEqual(S.makeIpItem({ type: 'Q', sit: 'btn_call_3bet' }, mulberry(10)), null);
+      // 問いの文の確認のため、除外を一時的に外す（oopbet の言い回しは、ほかに試せる場面が無い）
+      var EX = S.BET_EXCLUDED_SITS; var exSaved = EX.slice(); EX.length = 0;
       var oneIp = S.buildIpSession({ sit: 'btn_call_3bet', rng: mulberry(10) });
       assert.strictEqual(oneIp.length, 10);
       // 問いの文：席の名前（oopbet は最初の番）
@@ -894,6 +907,8 @@ module.exports = {
       var q2 = S.buildIpSession({ sit: 'btn_call_3bet', rng: mulberry(10) });
       assert.strictEqual(S.makeIpItem({ type: 'Q', sit: 'btn_call_3bet' }, mulberry(10)).q, 'このボードで、CO は全体の何%をチェックする？');
       assert.strictEqual(q2.filter(function (x) { return x.type === 'J'; })[0].q, 'SB がチェック。このハンドは？');
+      EX.push.apply(EX, exSaved);
+      assert.strictEqual(S.buildIpSession({ sit: 'btn_call_3bet', rng: mulberry(10) }).length, 0, '除外を戻した');
       // 使える場面が無ければ null
       S.setData('bb_call_btn', null);
       S.setData('btn_call_3bet', null);
