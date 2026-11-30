@@ -111,6 +111,71 @@ module.exports = {
     assert.strictEqual(S.count(SIT), 0);
     assert.strictEqual(S.makeItem({ type: 'D', sit: SIT }, mulberry(1)), null, '使えるボードが無ければ null');
 
+    // ---- lookup／heroState／handFold／foldInfo ----
+    build(['Ks7h2c', 'As7h2c']);
+    assert.strictEqual(S.lookup('nosuch', 'Ks7h2c', 33), null, '未読込の場面は null');
+    var fx = S.lookup(SIT, 'Ks7h2c', 33);
+    assert.ok(fx && fx.board === 'Ks7h2c' && fx.size === 33 && fx.sit === SIT, '完全一致');
+    assert.strictEqual(fx.perm.s, 's');
+    assert.strictEqual(fx.perm.h, 'h');
+    assert.ok(fx.entry && fx.entry.size === 33 && fx.decoded && fx.decoded.board === 'Ks7h2c');
+    assert.strictEqual(S.lookup(SIT, '2c7hKs', 33).board, 'Ks7h2c', 'カードの順番は問わない');
+    assert.strictEqual(S.lookup(SIT, PD.cards.parseBoard('7h2cKs').cards, 75).board, 'Ks7h2c', 'カード配列でも');
+    assert.strictEqual(S.lookup(SIT, 'Ks7h2c', 50), null, 'サイズが解に無ければ null');
+    assert.strictEqual(S.lookup(SIT, 'Qs7h2c', 33), null, '解に無いボードは null');
+    // スートの入れ替え（s<->h）
+    var sw = S.lookup(SIT, 'Kh7s2c', 33);
+    assert.ok(sw && sw.board === 'Ks7h2c', 'スートを入れ替えると一致');
+    assert.deepStrictEqual([sw.perm.h, sw.perm.s, sw.perm.c, sw.perm.d], ['s', 'h', 'c', 'd']);
+    // 4スートの巡回（h→s, d→h, s→c, c→d）
+    var cyc = S.lookup(SIT, 'Kh7d2s', 33);
+    assert.ok(cyc && cyc.board === 'Ks7h2c');
+    assert.deepStrictEqual([cyc.perm.h, cyc.perm.d, cyc.perm.s, cyc.perm.c], ['s', 'h', 'c', 'd']);
+    var invCyc = { s: 'h', h: 'd', c: 's', d: 'c' };   // 解のスート → 渡されたスート
+    var invSw = { s: 'h', h: 's', c: 'c', d: 'd' };
+    var dec0 = S.decode(SIT, 'Ks7h2c');
+    var checked = 0;
+    dec0.combos.forEach(function (cb, i) {
+      if (i % 5) return;
+      var base = S.heroState(fx, cb.cards);
+      assert.strictEqual(base, cb.st[33], '元のボードの状態');
+      assert.strictEqual(S.heroState(sw, S.swapSuits(cb.cards, invSw)), base, '入れ替え後も同じ状態');
+      assert.strictEqual(S.heroState(cyc, S.swapSuits(cb.cards, invCyc)), base, '巡回でも同じ状態');
+      assert.strictEqual(S.heroState(cyc, PD.cards.parseHand(S.swapSuits(cb.cards, invCyc)).cards), base, 'カード配列でも');
+      checked++;
+    });
+    assert.ok(checked > 10);
+    assert.strictEqual(S.heroState(fx, 'KsAd'), null, 'ボードと重なる');
+    assert.strictEqual(S.heroState(fx, '3d4c'), null, 'レンジに無い');
+    assert.strictEqual(S.heroState(fx, 'zz'), null);
+    assert.strictEqual(S.heroState(null, 'AdAc'), null);
+    // handFold：数えて確かめる
+    var hands = {};
+    dec0.combos.forEach(function (cb) { (hands[cb.hand] = hands[cb.hand] || []).push(cb.st[33]); });
+    Object.keys(hands).forEach(function (h) {
+      var hf = S.handFold(fx, h);
+      assert.strictEqual(hf.n, hands[h].length, h + ' のコンボ数');
+      assert.strictEqual(hf.folds, hands[h].filter(function (x) { return x === 'F' || x === 'f'; }).length, h + ' のフォールド数');
+    });
+    assert.strictEqual(S.handFold(fx, '72o'), null, 'レンジに無いハンドは null');
+    assert.strictEqual(S.handFold(fx, 'xx'), null);
+    assert.strictEqual(S.handFold(null, 'AKs'), null);
+    // 全部 F のとき folds === n、全部 K なら 0
+    build(['Ks7h2c'], all2('F'));
+    var allF = S.handFold(S.lookup(SIT, 'Ks7h2c', 33), dec0.combos[0].hand);
+    assert.ok(allF && allF.n > 0 && allF.folds === allF.n);
+    build(['Ks7h2c'], all2('K'));
+    assert.strictEqual(S.handFold(S.lookup(SIT, 'Ks7h2c', 33), dec0.combos[0].hand).folds, 0);
+    build(['Ks7h2c', 'As7h2c']);
+    var fi = S.foldInfo(S.lookup(SIT, 'Kh7s2c', 33));
+    assert.strictEqual(fi.fold, 38.4);
+    assert.strictEqual(fi.call, 56.6);
+    assert.strictEqual(fi.raise, 5);
+    assert.deepStrictEqual(fi.cats, S.catRows(SIT, 'Ks7h2c', 33));
+    assert.deepStrictEqual(fi.cats.map(function (c) { return c.cat; }), ['rest', 'kHigh', 'aHigh', 'draw', 'pairPlus']);
+    assert.strictEqual(S.foldInfo(null), null);
+    function all2(code) { return function () { return code; }; }
+
     // ---- cellView ----
     var all = function (code) { return function () { return code; }; };
     build(['Ks7h2c'], all('F'));

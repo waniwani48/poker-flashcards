@@ -267,8 +267,10 @@ module.exports = {
         f2: { ok: false, expect: { trash: 40, hi: 20, pairPlus: 40 }, got: { trash: 50, hi: 20, pairPlus: 30 }, diff: {}, tol: 8 },
         f3: { ok: true, expect: { shiftPct: 0, ranks: [] }, got: { shiftPct: 0, ranks: [], noDraw: true }, missingRanks: [], extraRanks: [], tol: 6 },
         f4: { ok: false, expect: { pureAir: 35, enough: true }, got: { pureAirPct: 50, enough: 'yes', foldList: ['J2o'] }, tol: 8,
-          invalid: [{ hand: 'J2o', why: 'コールレンジに居ない' }], orderOk: true },
-        f5: { ok: true, predicted: { position: 'in', action: 'fold', percentile: 12.3, cat: 'trash' }, got: { position: 'edge', action: 'fold' }, note: '予測' },
+          invalid: [{ hand: 'J2o', why: 'コールレンジに居ない' }], orderOk: true, listJudged: true,
+          solved: { fold: 38.4, call: 56.6, raise: 5, cats: [{ cat: 'rest', label: '残り（Q以下）', share: 30, fold: 70 }, { cat: 'aHigh', label: 'Aハイ', share: 10, fold: 20 }] } },
+        f5: { judged: true, ok: true, predicted: { position: 'in', action: 'fold', state: 'F', mixed: false, percentile: null, cat: 'aHigh' }, got: { position: 'edge', action: 'fold' }, note: '自分のソルバーで解いた解です' },
+        source: 'solved',
         stats: { total: 1 }, summary: { okCount: 3, total: 5, score: { size_fold: 2, draw_protect: 4, action: 1 } }
       };
     } };
@@ -277,11 +279,60 @@ module.exports = {
     assert.ok(hL.indexOf('アプリ判定') >= 0 && hL.indexOf('3/5') >= 0, 'アプリ判定カードと ○ の数');
     assert.strictEqual((hL.match(/pd-truth-local-row" data-ok="1"/g) || []).length, 3, '○ の行が3つ');
     assert.ok(hL.indexOf('J2o（コールレンジに居ない）') >= 0, '④の無効な手を表示');
+    assert.ok(hL.indexOf('解では全体の 38.4% がフォールドします。区分ごとのフォールド率：残り（Q以下） 70%・Aハイ 20%。') >= 0, '④：解の全体と区分ごとのフォールド率');
+    assert.ok(hL.indexOf('解：フォールドするハンドの中・フォールド') >= 0, '⑤：解の答え');
+    assert.ok(hL.indexOf('自分のソルバーで解いた解です。') >= 0);
+    assert.ok(hL.indexOf('並びが弱い順') < 0, '並びの行は出さない');
+    assert.ok(hL.indexOf('④ フォールドするハンドをハンド名で挙げる') >= 0);
+    assert.ok(hL.indexOf('①〜③と④のエアーの量は、レンジ表からの計算です。④のハンド名と⑤は、自分のソルバーで解いた解で採点しています。') >= 0);
     assert.ok(hL.indexOf('Wizard で検算する（任意）') >= 0, 'Wizard は任意に格下げ');
     assert.ok(/data-role="save-msg"[^>]*data-ok="0">未入力：自己採点（残り 4 項目）/.test(hL), '真値は必須でなくなる');
     assert.ok(/data-score="drawProtect" data-val="4" aria-pressed="false" data-cand="1"/.test(hL), 'アプリ判定から drawProtect の候補');
     assert.ok(/data-score="action" data-val="1" aria-pressed="false" data-cand="1"/.test(hL), 'アプリ判定から action の候補');
     assert.ok(ctxL.entry.local && ctxL.entry.local.available === true && ctxL.entry.local.stats === undefined, 'entry.local に stats 抜きで残る');
+    // 混合（f／k）：境界・混合の表示と、候補の文
+    var lvBase = PDg.localjudge.judge();
+    PDg.localjudge = { judge: function () {
+      var v = JSON.parse(JSON.stringify(lvBase));
+      v.f5.predicted = { position: 'edge', action: 'fold', state: 'f', mixed: true, percentile: null, cat: 'aHigh' };
+      return v;
+    } };
+    var hM = truth.html(ctxWith(mockEntry()));
+    assert.ok(hM.indexOf('解：境界・混合（フォールドとコールのどちらも正解）') >= 0, '混合の表示');
+    var candM = truth._pure.candidates(mockEntry({ sheet: { f5: { action: 'call' } } }));
+    assert.ok(candM.action.text.indexOf('解では、フォールドとコールのどちらもあります（Wizard を見たら、そちらを優先します）。') >= 0, candM.action.text);
+    // 解が無い：判定なし（印は —）、④は「判定していません」、見出しは 4 問中
+    PDg.localjudge = { judge: function () {
+      var v = JSON.parse(JSON.stringify(lvBase));
+      v.f4.listJudged = false; v.f4.solved = null;
+      v.f5 = { judged: false, ok: null, predicted: null, got: { position: 'in', action: 'fold' }, positionOk: null, note: 'このボード・サイズの解はまだありません' };
+      v.source = 'none'; v.summary.okCount = 2; v.summary.total = 4;
+      return v;
+    } };
+    var ctxN = ctxWith(mockEntry());
+    var hN = truth.html(ctxN);
+    assert.ok(hN.indexOf('2/4') >= 0, '見出しは 2/4');
+    assert.ok(hN.indexOf('このボード・サイズの解はまだ無いので、ハンド名は判定していません。') >= 0);
+    assert.ok(hN.indexOf('このボード・サイズの解はまだありません。下の Wizard で確かめてください。') >= 0);
+    assert.ok(hN.indexOf('④のハンド名と⑤は、このボード・サイズの解がまだ無いので判定していません。') >= 0);
+    assert.ok(/data-ok=""[^>]*><span class="pd-truth-local-mark" aria-hidden="true">—<\/span>/.test(hN), '判定なしの印は —');
+    var candN = truth._pure.candidates(mockEntry({ sheet: { f5: { action: 'fold' } } }));
+    assert.ok(candN.action.cand === null && candN.action.text.indexOf('正解（自分のハンドのフォールド%）を入れると、候補が出ます。') >= 0, candN.action.text);
+    // 解の読み込み前に作った判定はキャッシュしたままにしない
+    var calls = 0;
+    var loadedN = 0;
+    var prevSolved = PDg.solved;
+    PDg.solved = { loadedCount: function () { return loadedN; } };
+    PDg.localjudge = { judge: function () { calls++; return { available: true, required: 30, f1: {}, f2: {}, f3: {}, f4: {}, f5: {}, summary: { okCount: 0, total: 4, score: {} } }; } };
+    var eC = mockEntry();
+    truth._pure.candidates(eC); truth._pure.candidates(eC);
+    assert.strictEqual(calls, 1, '読み込み前は、同じ判定を使い回す');
+    loadedN = 3;
+    truth._pure.candidates(eC);
+    assert.strictEqual(calls, 2, '読み込みが終わったら、判定し直す');
+    truth._pure.candidates(eC); truth._pure.candidates(eC);
+    assert.strictEqual(calls, 2, '読み込み後に判定し直したものは、キャッシュする');
+    if (prevSolved === undefined) delete PDg.solved; else PDg.solved = prevSolved;
     // レンジ未入力（available:false）：案内カードと、真値が再び必須
     PDg.localjudge = { judge: function () { return { available: false, reason: 'レンジ表が未入力' }; } };
     var hU = truth.html(ctxWith(mockEntry()));

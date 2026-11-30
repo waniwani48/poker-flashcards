@@ -370,9 +370,34 @@ module.exports = {
       assert.ok(all.indexOf(bad) < 0, '禁止用語（コード ' + codes.join(',') + '）');
     });
 
-    // 後始末
-    PD.store.resetAll();
-    PD.store.setApiKey('');
-    install(makeStub());
+    // ---- 解の読み込み中に「次の1問」：読み込みを待ってから出題する（連打しても1回）。読み込み済みなら同期 ----
+    var hadSolvedApi = Object.prototype.hasOwnProperty.call(PD, 'solved');
+    var prevSolvedApi = PD.solved;
+    var finishLoad = null;
+    PD.solved = {
+      loadAll: function () { return new Promise(function (res) { finishLoad = res; }); },
+      sits: function () { return []; }, ipSits: function () { return []; },
+      loadedCount: function () { return 0; }
+    };
+    app.loadSolved();
+    var w1 = app.next();
+    var w2 = app.next();
+    assert.ok(w1 && typeof w1.then === 'function', '読み込み中は Promise を返す');
+    assert.strictEqual(w2, w1, '連打しても1回だけ出題する');
+    ctx.view = 'home';
+    finishLoad(false);
+    return w1.then(function (r) {
+      assert.ok(r && r.spot, '待ったあとで出題が返る');
+      assert.strictEqual(ctx.view, 'drill');
+      return new Promise(function (res) { setTimeout(res, 0); });
+    }).then(function () {
+      var again = app.next();
+      assert.ok(again && again.spot && typeof again.then !== 'function', '読み込みが終われば、今までどおり同期で返す');
+      if (hadSolvedApi) PD.solved = prevSolvedApi; else delete PD.solved;
+      // 後始末
+      PD.store.resetAll();
+      PD.store.setApiKey('');
+      install(makeStub());
+    });
   }
 };

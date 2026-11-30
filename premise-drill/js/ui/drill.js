@@ -446,12 +446,12 @@ PD.ui.drill = (function () {
     if (field.compact) {
       var api = S();
       var max = (api && api.SPEED_OPTIONS && api.SPEED_OPTIONS.maxFoldList) || 3;
-      html += listBlock('f4.foldList', v.foldList, { label: '(2) フォールドするハンドを弱い順に（最大' + max + 'つ）', reorder: true, max: max });
+      html += listBlock('f4.foldList', v.foldList, { label: '(2) フォールドするハンドをハンド名で（最大' + max + 'つ）', max: max });
       return html;
     }
     html += chipGroup('f4', 'enough', v.enough, [{ v: 'yes', label: '足りる' }, { v: 'no', label: '足りない' }], { label: '(2) エアーを全部降ろすだけで、①の必要フォールド%' + ref + ' に足りますか？' });
-    html += listBlock('f4.foldList', v.foldList, { label: '(3) 実際に降ろすハンド（＝フォールドするハンド）を、弱い順にハンド名で挙げる（最低3つ。◀▶で並べ替え）', reorder: true });
-    html += listBlock('f4.nextLayer', v.nextLayer, { label: '(4) 足りない分：次に弱い層から降ろすハンドを、ハンド名で挙げる（最低1つ）', hidden: v.enough !== 'no' });
+    html += listBlock('f4.foldList', v.foldList, { label: '(3) 実際に降ろすハンド（＝フォールドするハンド）を、ハンド名で挙げる（最低3つ）' });
+    html += listBlock('f4.nextLayer', v.nextLayer, { label: '(4) 足りない分：エアー以外から降ろすハンドを、ハンド名で挙げる（最低1つ）', hidden: v.enough !== 'no' });
     return html;
   }
 

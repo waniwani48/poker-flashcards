@@ -2,6 +2,7 @@
 //   ソルバーで実際に解いたボード（data/solved/<sit>.json）の答えをそのまま出題に使う。目安の並びでは答えを決めない。
 //   load(sit) / loadAll() / setData(sit, obj) / has / boardIds / count / note : データの読み込みと参照（読み込みは差し替え可）
 //   meta(sit) / sits() / ipSits() : 場面ごとの情報（打つ席・ポットの種類・席の名前・前提・枚数）と、出題できる場面の一覧。出題の sit に 'all' を渡すと場面を等確率で選ぶ
+//   lookup(sit, board, size) / heroState / handFold / foldInfo : 採点用。渡されたボードを（スートの入れ替えも含めて）解から探し、hero の状態・ハンド名ごとのフォールド数・全体の量を返す
 //   decode(sit, board)        : コンボごとの状態（F／f／k／K）を、ハンドと区分に結びつける。数が合わなければ null
 //   cellView(decoded, size, heroHand) : 13×13 のレンジ表の各マス { hand, kind, part, target }
 //   decodeIp / ipCellView / makeIpItem / buildIpSession / ipSummary : 打つ側（ベット判断）。J＝判断／Q＝チェックの量／R＝区分のベット率／H＝降ろせるハンドの中身
@@ -71,7 +72,7 @@ PD.solved = (function () {
   function validObj(o) { return !!o && typeof o === 'object' && o.boards && typeof o.boards === 'object'; }
 
   function newStore() {
-    return { boards: {}, note: '', ipSit: '', mode: '', potName: '', defSeat: '', betSeat: '', total: null, entry: null, loaded: {}, pending: {}, decoded: {}, decodedIp: {}, usable: null, usableIp: null };
+    return { boards: {}, note: '', ipSit: '', mode: '', potName: '', defSeat: '', betSeat: '', total: null, entry: null, loaded: {}, pending: {}, decoded: {}, decodedIp: {}, usable: null, usableIp: null, canon: null };
   }
 
   /** 分割（または全体）のボードを手元に足す。同じボードは新しい方で置き換え、展開済みの結果は捨てる */
@@ -83,6 +84,7 @@ PD.solved = (function () {
     });
     s.usable = null;
     s.usableIp = null;
+    s.canon = null;
     if (typeof obj.note === 'string' && obj.note) s.note = obj.note;
     setMeta(s, obj);
   }
@@ -600,6 +602,113 @@ PD.solved = (function () {
     return ent ? { fold: ent.fold, call: ent.call, raise: ent.raise } : null;
   }
 
+
+  // ---------------------------------------------------------------- 採点用の参照（スートの入れ替えを含む）
+
+  var SUIT_LIST = ['s', 'h', 'd', 'c'];
+
+  /** 4スートの全並べ替え 24 通り（先頭は恒等） */
+  var PERMS = (function () {
+    var out = [];
+    function rec(rest, acc) {
+      if (!rest.length) {
+        var m = {};
+        SUIT_LIST.forEach(function (s, i) { m[s] = acc[i]; });
+        out.push(m);
+        return;
+      }
+      rest.forEach(function (x, i) { rec(rest.slice(0, i).concat(rest.slice(i + 1)), acc.concat([x])); });
+    }
+    rec(SUIT_LIST, []);
+    return out;
+  })();
+
+  /** 'Ks7h2c'／カード配列 → 'Ks7h2c' 形式の文字列。不正なら '' */
+  function cardStr(x) {
+    var C = cards();
+    if (typeof x === 'string') return x.replace(/\s+/g, '').replace(/10/g, 'T');
+    if (Array.isArray(x) && C) { try { return C.fmt(x); } catch (e) { return ''; } }
+    return '';
+  }
+
+  /** カードの順番に依らない鍵（'2c7hKs' のように、2文字ずつ並べ替えて連結） */
+  function canonKey(str) {
+    var a = [];
+    for (var i = 0; i + 1 < str.length; i += 2) a.push(str.charAt(i).toUpperCase() + str.charAt(i + 1).toLowerCase());
+    return a.sort().join('');
+  }
+
+  function canonIndex(s) {
+    if (!s.canon) {
+      s.canon = {};
+      Object.keys(s.boards).forEach(function (b) {
+        var k = canonKey(b);
+        if (!Object.prototype.hasOwnProperty.call(s.canon, k)) s.canon[k] = b;
+      });
+    }
+    return s.canon;
+  }
+
+  /**
+   * lookup(sit, board, size) -> { sit, board, size, decoded, entry, perm } | null
+   *   読み込み済みのボードから、完全一致 → スートの入れ替え（24通り）の順に探す。カードの順番は問わない。
+   *   board は解のボードの id。perm は「渡されたボードのスート → 解のボードのスート」。size が解に無ければ null
+   */
+  function lookup(sit, board, size) {
+    var s = store[sit];
+    var str = cardStr(board);
+    if (!s || str.length !== 6) return null;
+    var idx = canonIndex(s);
+    var z = Number(size);
+    for (var i = 0; i < PERMS.length; i++) {
+      var id = idx[canonKey(swapSuits(str, PERMS[i]))];
+      if (id === undefined) continue;
+      var dec = decode(sit, id);
+      var ent = dec ? entryOf(dec, z) : null;
+      if (ent) return { sit: sit, board: id, size: z, decoded: dec, entry: ent, perm: PERMS[i] };
+    }
+    return null;
+  }
+
+  /** hero のコンボ（解のボード側の { hand, cards, cat, st }）。レンジに無い・ボードと重なる・不正なら null */
+  function heroCombo(found, heroCards) {
+    var str = cardStr(heroCards);
+    if (!found || !found.decoded || str.length !== 4) return null;
+    var a = canonKey(swapSuits(str, found.perm));
+    for (var i = 0; i < found.decoded.combos.length; i++) {
+      if (canonKey(found.decoded.combos[i].cards) === a) return found.decoded.combos[i];
+    }
+    return null;
+  }
+
+  /** hero のコンボの状態 'F'|'f'|'k'|'K'。レンジに無い・ボードと重なる・不正なら null */
+  function heroState(found, heroCards) {
+    var cb = heroCombo(found, heroCards);
+    return cb ? (cb.st[found.size] || null) : null;
+  }
+
+  /** 'A5o'／'QJs'／'55' の種類の解のコンボ { n, folds }（folds は F か f の数）。1つも無ければ null */
+  function handFold(found, handName) {
+    if (!found || !found.decoded) return null;
+    var n = 0;
+    var folds = 0;
+    found.decoded.combos.forEach(function (cb) {
+      if (cb.hand !== handName) return;
+      n++;
+      var c = cb.st[found.size];
+      if (c === 'F' || c === 'f') folds++;
+    });
+    return n ? { n: n, folds: folds } : null;
+  }
+
+  /** { fold, call, raise, cats:[{ cat, label, share, fold }] }（totals／catRows と同じ値） */
+  function foldInfo(found) {
+    if (!found) return null;
+    var t = totals(found.sit, found.board, found.size);
+    if (!t) return null;
+    return { fold: t.fold, call: t.call, raise: t.raise, cats: catRows(found.sit, found.board, found.size) };
+  }
+
   // ---------------------------------------------------------------- 打つ側（ベット判断）
 
   /** 13×13（HAND_GRID の順）：ベット寄りの度合いの平均で bet／check／check＋part（混ざる）／none */
@@ -903,6 +1012,11 @@ PD.solved = (function () {
     buildSession: buildSession,
     catRows: catRows,
     totals: totals,
+    lookup: lookup,
+    heroCombo: heroCombo,
+    heroState: heroState,
+    handFold: handFold,
+    foldInfo: foldInfo,
     summary: summary,
     summarize: summarize
   };

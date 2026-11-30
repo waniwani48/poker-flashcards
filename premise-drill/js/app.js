@@ -5,7 +5,7 @@
 //   start(...)   : 出題を開始（sheet を buildSheet で組み、票を空にする）。speed は 'speed'、それ以外は 'drill' へ
 //   commit()     : 票を凍結し LogEntry を作る（_ts → commit.fieldTimes、postCheck に PD.cards を注入）→ truth へ
 //   saveOutcome(): mode!=='speed' なら gaps.recordOutcome → store.saveState。全 mode で store.appendLog → home
-//   next()       : gen.nextSpot → start（slow・drill）
+//   next()       : gen.nextSpot → start（slow・drill）。解の読み込み中は最長3秒待ってから出題（Promise を返す）
 // 純粋ロジック（commit / saveOutcome / next）は document 無しでも動く（node の静的スモークで検証）。
 var root = typeof window !== 'undefined' ? window : globalThis;
 var PD = root.PD = root.PD || {};
@@ -597,8 +597,30 @@ PD.app = (function () {
     return { ok: true, outcome: outcome };
   }
 
-  /** gen.nextSpot → start（Phase A は slow・drill のみ） */
+  var NEXT_WAIT_MS = 3000;
+  var solvedLoading = null;   // 起動時の解の読み込み（終わったら null に戻す）
+  var nextWaiting = null;     // 読み込み待ちの「次の1問」（連打しても1回だけ出題する）
+
+  /**
+   * 次の1問。解の読み込みが終わっていなければ、終わるまで（最長3秒）待ってから出題する（このとき戻り値は Promise<r|null>）。
+   * 読み込み済み・読み込み無しなら今までどおり同期で { spot, reason } か null を返す。失敗・時間切れは待たずに出題する
+   */
   function next() {
+    if (!solvedLoading) return nextNow();
+    if (nextWaiting) return nextWaiting;
+    var loading = solvedLoading;
+    nextWaiting = new Promise(function (resolve) {
+      var t = setTimeout(resolve, NEXT_WAIT_MS);
+      loading.then(function () { clearTimeout(t); resolve(); }, function () { clearTimeout(t); resolve(); });
+    }).then(function () {
+      nextWaiting = null;
+      return nextNow();
+    });
+    return nextWaiting;
+  }
+
+  /** gen.nextSpot → start（Phase A は slow・drill のみ） */
+  function nextNow() {
     if (!has(PD.gen, 'nextSpot')) {
       toast('出題の機能が読み込まれていません。ページを開き直してください。');
       return null;
@@ -819,15 +841,18 @@ PD.app = (function () {
     var p;
     try { p = S.loadAll(); } catch (e) { return null; }
     if (!p || typeof p.then !== 'function') return null;
-    return p.then(function (ok) {
+    var done = p.then(function (ok) {
       if (!ok) return ok;
       var v = ctx.view;
       var m = ctx.est;
       // 開始画面のまま読み込みが終わったら、選択を使える場面に寄せ直す
       if (v === 'est' && m && m.phase === 'setup' && (m.mode === 'rank' || m.mode === 'bet')) m.sel = solvedSel(m.mode, m.sel);
-      if (v === 'home' || v === 'map' || (v === 'est' && m && m.phase === 'setup')) go(v);
+      if (v === 'home' || v === 'map' || v === 'truth' || (v === 'est' && m && m.phase === 'setup')) go(v);   // truth は、読み込み前の判定を作り直して描き直す
       return ok;
     }).catch(function () { return false; });
+    solvedLoading = done;
+    done.then(function () { if (solvedLoading === done) solvedLoading = null; });
+    return done;
   }
 
   /** 開始画面へ。mode（'count'｜'rank'＝フォールド判断｜'bet'＝ベット判断）を渡すとそれに切り替えて覚える。省略は前回の方（解いたデータが無ければ内訳当て） */

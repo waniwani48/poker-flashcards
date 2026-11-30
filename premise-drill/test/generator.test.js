@@ -350,5 +350,134 @@ module.exports = {
     var re = G.generateSpot({ seed: n1.spot.seed, family: n1.spot.family });
     assert.strictEqual(re.board, n1.spot.board, 'seed 再演でボードが違う');
     assert.strictEqual(re.hero, n1.spot.hero, 'seed 再演で Hero が違う');
+
+    // ---------------------------------------------------------------- 解いたボードからの出題（PD.solved が読み込まれているとき）
+    (function () {
+      var P = g.PD;
+      var added = [];
+      function need(key, file) {
+        if (P[key]) return;
+        P[key] = require(path.join(__dirname, '..', 'js', file));
+        added.push(key);
+      }
+      var hadSolved = Object.prototype.hasOwnProperty.call(P, 'solved');
+      var prevSolved = P.solved;
+      try {
+        need('cards', 'cards.js');
+        need('rangeData', 'range-data.js');
+        need('range', 'range.js');
+        need('memo', 'memo.js');
+        need('est', 'est.js');
+        var S = P.solved = require(path.join(__dirname, '..', 'js', 'solved.js'));
+        var SIT = 'bb_call_btn';
+        var E = P.est;
+        function countCombos(board) {
+          var b = cards.parseBoard(board).cards;
+          var blocked = {};
+          b.forEach(function (c) { blocked[c.r + c.s] = true; });
+          var w = E.weightsFor(SIT, P.rangeData.bb_vs_btn_25);
+          var n = 0;
+          P.range.HAND_GRID.forEach(function (row) {
+            row.forEach(function (hand) {
+              if (!((w[hand] || 0) > 0)) return;
+              E.expand(hand).forEach(function (h) {
+                if (!blocked[h[0].r + h[0].s] && !blocked[h[1].r + h[1].s]) n++;
+              });
+            });
+          });
+          return n;
+        }
+        var IDS = ['Ks7h2c', 'As7h2c', 'Qd8s3h', 'Jc8d3h'];
+        var obj = { v: 1, sit: SIT, note: 't', boards: {} };
+        IDS.forEach(function (b) {
+          var n = countCombos(b);
+          var st = new Array(n + 1).join('K');
+          obj.boards[b] = { n: n, expl: 0.4, ip: [50, 25, 25], r: [
+            { size: 33, fold: 40, call: 55, raise: 5, cats: { rest: [30, 90] }, s: st },
+            { size: 75, fold: 50, call: 45, raise: 5, cats: { rest: [30, 90] }, s: st }
+          ] };
+        });
+        function sameBoard(a, b) {
+          return cards.fmt(cards.parseBoard(a).cards.slice().sort(function (x, y) { return (x.r - y.r) || (x.s < y.s ? -1 : 1); })) ===
+                 cards.fmt(cards.parseBoard(b).cards.slice().sort(function (x, y) { return (x.r - y.r) || (x.s < y.s ? -1 : 1); }));
+        }
+        function inSolved(board) { return IDS.some(function (id) { return sameBoard(id, board); }); }
+        var clsOf = {};
+        IDS.forEach(function (id) { clsOf[id] = cards.classifyBoard(cards.parseBoard(id).cards).cls; });
+        var haveCls = clsOf['Ks7h2c'];
+
+        // 読み込まれていない間は今までと同じ
+        delete P.solved;
+        var before = [];
+        for (i = 0; i < 10; i++) before.push(G.generateSpot({ seed: 900 + i }));
+        P.solved = S;
+        S.setData(SIT, null);
+        for (i = 0; i < 10; i++) assert.deepStrictEqual(G.generateSpot({ seed: 900 + i }), before[i], '解が空なら今までと同じ出題');
+
+        S.setData(SIT, obj);
+        assert.strictEqual(S.boardIds(SIT).length, 4);
+        var seenSizes = {};
+        for (i = 0; i < 30; i++) {
+          var sp = G.generateSpot({ seed: 1000 + i, family: haveCls + '_x' });
+          assert.ok(inSolved(sp.board), '解いたボードから選ぶ: ' + sp.board);
+          assert.strictEqual(sp.size, 33, '解にあるサイズ（33）に絞る');
+          assert.strictEqual(sp.cls, haveCls);
+          var found = S.lookup(SIT, sp.board, 33);
+          assert.ok(found, 'そのボード・サイズの解がある');
+          assert.ok(S.heroState(found, sp.hero), 'hero に状態がある: ' + sp.hero);
+          seenSizes[sp.size] = true;
+        }
+        // サイズ指定なしでも 33 だけ
+        for (i = 0; i < 30; i++) {
+          var sp2 = G.generateSpot({ seed: 2000 + i });
+          assert.strictEqual(sp2.size, 33);
+          if (inSolved(sp2.board)) {
+            var f2 = S.lookup(SIT, sp2.board, 33);
+            assert.ok(S.heroState(f2, sp2.hero), 'hero に状態がある: ' + sp2.hero);
+          } else {
+            assert.ok([clsOf['Ks7h2c'], clsOf['As7h2c'], clsOf['Qd8s3h'], clsOf['Jc8d3h']].indexOf(sp2.cls) < 0, '解の無いクラスだけ乱数生成に戻る');
+          }
+        }
+        // 解の無いクラスは乱数生成に戻る
+        var noCls = CLS.filter(function (c) { return !Object.keys(clsOf).some(function (k) { return clsOf[k] === c; }); })[0];
+        assert.ok(noCls, 'テスト用に解の無いクラスがある');
+        var spN = G.generateSpot({ seed: 3, family: noCls + '_33' });
+        assert.strictEqual(spN.cls, noCls);
+        assert.strictEqual(spN.size, 33);
+        // 族でサイズ固定（50）ならそのまま。ボードは解いたものから
+        for (i = 0; i < 10; i++) {
+          var sp50 = G.generateSpot({ seed: 4000 + i, family: haveCls + '_50' });
+          assert.strictEqual(sp50.size, 50, '族で固定されたサイズはそのまま');
+          assert.strictEqual(sp50.family, haveCls + '_50');
+          assert.ok(inSolved(sp50.board));
+        }
+        // 同じ seed・同じ読み込み状態なら同じ出題
+        assert.deepStrictEqual(G.generateSpot({ seed: 77 }), G.generateSpot({ seed: 77 }));
+        assert.deepStrictEqual(G.generateSpot({ seed: 78, family: haveCls + '_x' }), G.generateSpot({ seed: 78, family: haveCls + '_x' }));
+        // sizes に解の無いサイズしか無ければ元のまま
+        assert.strictEqual(G.generateSpot({ seed: 5, sizes: [50], family: haveCls + '_x' }).size, 50);
+        // nextSpot：ランダム分は 33、due 族の 50 はそのまま
+        for (i = 0; i < 10; i++) {
+          var nx = G.nextSpot({}, [], { tempo: 'slow', seed: 500 + i });
+          assert.strictEqual(nx.reason, 'random');
+          assert.strictEqual(nx.spot.size, 33, 'nextSpot のランダム分は 33');
+        }
+        var nd = G.nextSpot(stateWithDue(haveCls + '_50', '2026-10-09'), [], { tempo: 'slow', seed: 1, today: '2026-10-09' });
+        assert.strictEqual(nd.reason, 'srs');
+        assert.strictEqual(nd.spot.size, 50, '期限の来た 50 の族は 50 のまま');
+        assert.deepStrictEqual(G.nextSpot({}, [], { tempo: 'slow', seed: 9 }), G.nextSpot({}, [], { tempo: 'slow', seed: 9 }));
+        // 解の ID を差し替えたらクラス分けも作り直す
+        var obj2 = { v: 1, sit: SIT, note: 't', boards: {} };
+        obj2.boards['Jc8d3h'] = obj.boards['Jc8d3h'];
+        S.setData(SIT, obj2);
+        for (i = 0; i < 10; i++) {
+          var sp3 = G.generateSpot({ seed: 6000 + i, family: clsOf['Jc8d3h'] + '_x' });
+          assert.ok(sameBoard(sp3.board, 'Jc8d3h'), 'ボードが変わったらキャッシュも作り直す: ' + sp3.board);
+        }
+      } finally {
+        if (hadSolved) P.solved = prevSolved; else delete P.solved;
+        added.forEach(function (k) { delete P[k]; });
+      }
+    })();
   }
 };

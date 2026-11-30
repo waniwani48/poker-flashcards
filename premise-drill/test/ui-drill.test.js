@@ -167,6 +167,14 @@ function run(assert) {
   assert.ok(drill.listItemsHtml(['<b>'], false).indexOf('&lt;b&gt;') >= 0, 'esc される');
   assert.ok(drill.listItemsHtml([], false).indexOf('まだありません') >= 0);
 
+  // ---- ④：並べ替えボタンは無く、文言は「ハンド名で挙げる」 ----
+  var h4 = hf;
+  assert.ok(h4.indexOf('(3) 実際に降ろすハンド（＝フォールドするハンド）を、ハンド名で挙げる（最低3つ）') >= 0, '④(3)の文言');
+  assert.ok(h4.indexOf('(4) 足りない分：エアー以外から降ろすハンドを、ハンド名で挙げる（最低1つ）') >= 0, '④(4)の文言');
+  assert.ok(h4.indexOf('data-reorder') < 0 && h4.indexOf('data-act="mv"') < 0, '④に並べ替えは無い');
+  assert.ok(h4.indexOf('④ フォールドするハンドをハンド名で挙げる') >= 0 || sheet.SHEET_V1[3].label === '④ フォールドするハンドをハンド名で挙げる');
+  assert.ok(sheet.SHEET_V1[3].hints[0].indexOf('バックドアのあるエアーが残り') >= 0);
+
   // ---- 要約（toText 1欄分） ----
   var sum = drill.summaryOf(sheet.SHEET_V1[0], vf);
   assert.ok(sum.indexOf('30') >= 0, '①の要約に値');

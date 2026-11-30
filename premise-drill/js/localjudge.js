@@ -1,9 +1,9 @@
 // premise-drill: PD.localjudge（Phase D）。前提票①〜⑤のアプリ内判定。
 // 契約は SPEC-judge.md §2「PD.localjudge」。判定の土台は PD.range（deps.range で差し替え可）。
-// 依存する range 側の API（SPEC-judge §1）：isFilled／stats／callWeight（combos は sub が無いときの保険のみ）。
-//   stats.weakestFirst の各要素は { hand, w, score, cat, sub }。sub は cat==='trash' のときの内訳
-//   'strong'|'backdoor'|'pureAir'、それ以外は null。f4 の名指し検証は stats を1回呼んだ結果だけで行う。
-// ⑤の予測は stats.hero.percentile を使う仮の序列（ヒューリスティック）に基づく。GTO の真値ではない。
+// ①〜③と④のエアーの量（pureAir）は、レンジ表（stats）からの計算。
+// ④のハンド名と⑤は、手元のソルバーで解いたボードの答え（PD.solved、場面 bb_call_btn、deps.solved で差し替え可）で採点する。
+//   解が無いボード・サイズでは、④のハンド名は「名前が不正／レンジに居ない／全部ブロック」だけを見て、⑤は判定なし（ok:null）。
+//   目安（弱い順の並び・percentile・trash/draw の区分）では答えを決めない。
 // 数値は小数1桁に丸める。未入力（null）の欄は ok=false・diff=null。
 var root = typeof window !== 'undefined' ? window : globalThis;
 var PD = root.PD = root.PD || {};
@@ -19,9 +19,10 @@ PD.localjudge = (function () {
 
   var TOL = { f1: 5, f2: 8, f3: 6, f4: 8 };
   var SIZE_FOLD_PARTIAL = 10;   // size_fold：±5 以内で 2、±10 以内で 1
-  var EDGE_BAND = 5;            // ⑤の position：必要 fold% の ±5 を境界とする
   var DEFAULT_BASELINE = { 33: 30, 50: 40 };
-  var F5_NOTE = '予測です（GTO の正解ではありません）';
+  var SIT = 'bb_call_btn';
+  var F5_NOTE = '自分のソルバーで解いた解です';
+  var F5_NONE_NOTE = 'このボード・サイズの解はまだありません';
   var RANKS = 'AKQJT98765432';
   var EPS = 1e-9;
 
@@ -121,7 +122,8 @@ PD.localjudge = (function () {
     return {
       cards: d.cards || lazyDep('cards', './cards'),
       range: d.range || lazyDep('range', './range'),
-      baseline: d.baseline || (gaps && gaps.BASELINE_FOLD) || DEFAULT_BASELINE
+      baseline: d.baseline || (gaps && gaps.BASELINE_FOLD) || DEFAULT_BASELINE,
+      solved: d.solved || lazyDep('solved', './solved')
     };
   }
 
@@ -132,74 +134,32 @@ PD.localjudge = (function () {
     return st === 'call' ? 1 : (st === 'mix' ? 0.5 : 0);
   }
 
-  /**
-   * weakestFirst に sub が無いときの保険：コンボ展開から trash の内訳を求める。
-   * 重み最大の内訳（同率は弱い側：pureAir < backdoor < strong）。求められなければ null。
-   */
-  function makeSubResolver(ctx) {
-    var byHand = null;
-    return function (hand) {
-      if (!ctx.cards || typeof ctx.cards.handFeatures !== 'function') return null;
-      if (typeof ctx.api.combos !== 'function') return null;
-      if (!byHand) {
-        byHand = {};
-        var all = ctx.api.combos(ctx.range, ctx.board) || [];
-        all.forEach(function (c) {
-          if (!c || typeof c.hand !== 'string') return;
-          if (!byHand[c.hand]) byHand[c.hand] = [];
-          byHand[c.hand].push(c);
-        });
-      }
-      var cs = hasOwn(byHand, hand) ? byHand[hand] : null;
-      if (!cs || !cs.length) return null;
-      var w = { strong: 0, backdoor: 0, pureAir: 0 };
-      var counted = 0;
-      cs.forEach(function (c) {
-        var f;
-        try { f = ctx.cards.handFeatures(c.cards, ctx.board); } catch (e) { return; }
-        var sub = (f.fd || f.oesd || f.gut) ? 'strong' : ((f.bdfd || f.bdsd) ? 'backdoor' : 'pureAir');
-        w[sub] += typeof c.w === 'number' ? c.w : 1;
-        counted++;
-      });
-      if (!counted) return null;
-      var best = 'pureAir';
-      if (w.backdoor > w[best]) best = 'backdoor';
-      if (w.strong > w[best]) best = 'strong';
-      return best;
-    };
-  }
-
-  // ---------------------------------------------------------------- ④ fold 組の検証
-
-  function whyNotTrash(cat) {
-    if (cat === 'pairPlus') return 'ペア以上です（トラッシュではありません）';
-    if (cat === 'hi') return 'A・K ハイです（トラッシュではありません）';
-    return 'このボードではトラッシュではありません';
-  }
-
-  function whyProtected(sub) {
-    return sub === 'strong' ? 'ドローが付いているので、守る側です（FD・OESD・ガット）' : 'バックドアが付いているので、守る側です（BDFD・BDSD）';
-  }
+  // ---------------------------------------------------------------- ④ フォールドするハンドの検証
 
   /**
-   * foldList を stats.weakestFirst で検証する。
-   * invalid：(a) コールレンジに無い／ブロック (b) trash でない (c) ドロー付き (d) 名前が不正。
-   * orderOk：見つかった手の score が並びどおり非減少（同点可）なら true。
+   * ハンド名（foldList と nextLayer）を検証する。
+   *   found あり：名前が不正／レンジに居ない／全部ブロック／解では続けるハンド（コンボの半分未満しか降りない）→ invalid
+   *   found なし：名前が不正／レンジに居ない／全部ブロック だけ invalid（目安では判定しない）
    */
-  function checkFoldList(list, ctx) {
+  function checkNames(list, ctx) {
     var entry = {};
     (ctx.stats.weakestFirst || []).forEach(function (e) {
       if (e && typeof e.hand === 'string') entry[e.hand] = e;
     });
-    var resolveSub = makeSubResolver(ctx);
+    var solved = ctx.solved;
     var invalid = [];
     var seenInvalid = {};
-    var scores = [];
 
     function bad(hand, why) {
       if (seenInvalid[hand]) return;
       seenInvalid[hand] = true;
       invalid.push({ hand: hand, why: why });
+    }
+
+    function notInRange(name) {
+      return cellWeight(ctx.api, ctx.range, name) > 0
+        ? 'このボードでは、全コンボがボードのカードと重なっています'
+        : 'コールレンジに居ません';
     }
 
     list.forEach(function (raw) {
@@ -208,27 +168,18 @@ PD.localjudge = (function () {
         bad(String(raw), 'ハンド名の書き方が違います（A4s・AKo・55 のように入れてください）');
         return;
       }
-      var e = hasOwn(entry, name) ? entry[name] : null;
-      if (!e || !(Number(e.w) > 0)) {
-        bad(name, cellWeight(ctx.api, ctx.range, name) > 0
-          ? 'このボードでは、全コンボがボードのカードと重なっています'
-          : 'コールレンジに居ません');
+      if (ctx.found && solved && typeof solved.handFold === 'function') {
+        var hf = null;
+        try { hf = solved.handFold(ctx.found, name); } catch (e) { hf = null; }
+        if (!hf) { bad(name, notInRange(name)); return; }
+        if (hf.folds * 2 < hf.n) bad(name, '解では続けるハンドです（' + hf.n + 'コンボ中、フォールドは' + hf.folds + '）');
         return;
       }
-      if (typeof e.score === 'number') scores.push(e.score);
-      if (e.cat !== 'trash') {
-        bad(name, whyNotTrash(e.cat));
-        return;
-      }
-      var sub = e.sub === undefined ? resolveSub(name) : e.sub;
-      if (sub === 'strong' || sub === 'backdoor') bad(name, whyProtected(sub));
+      var e2 = hasOwn(entry, name) ? entry[name] : null;
+      if (!e2 || !(Number(e2.w) > 0)) bad(name, notInRange(name));
     });
 
-    var orderOk = true;
-    for (var i = 1; i < scores.length; i++) {
-      if (scores[i] < scores[i - 1] - EPS) { orderOk = false; break; }
-    }
-    return { invalid: invalid, orderOk: orderOk };
+    return invalid;
   }
 
   // ---------------------------------------------------------------- 各欄
@@ -278,50 +229,69 @@ PD.localjudge = (function () {
     var gotAir = num(v && v.pureAirPct);
     var gotEnough = normEnough(v && v.enough);
     var gotList = (v && Array.isArray(v.foldList)) ? v.foldList.slice() : [];
+    var gotNext = (v && Array.isArray(v.nextLayer)) ? v.nextLayer.slice() : [];
     var diff = diffOf(gotAir, pureAirExpect);
     var airOk = within(diff, TOL.f4);
     var enoughOk = gotEnough !== null && gotEnough === enoughExpect;
-    var chk = checkFoldList(gotList, ctx);
+    var invalid = checkNames(gotList.concat(gotNext), ctx);
     return {
-      ok: airOk && enoughOk && gotList.length > 0 && chk.invalid.length === 0,
+      ok: airOk && enoughOk && gotList.length > 0 && invalid.length === 0,
       expect: { pureAir: pureAirExpect, enough: enoughExpect },
       got: { pureAirPct: gotAir, enough: gotEnough, foldList: gotList },
       diff: diff,
       airOk: airOk,
       enoughOk: enoughOk,
       tol: TOL.f4,
-      invalid: chk.invalid,
-      orderOk: chk.orderOk
+      invalid: invalid,
+      orderOk: true,   // 互換のため残す（並びは採点しない）
+      listJudged: !!ctx.found,
+      solved: ctx.foldInfo
     };
   }
 
-  function judgeF5(v, hero, required) {
+  var STATE_MAP = {
+    F: { position: 'in', action: 'fold' },
+    f: { position: 'edge', action: 'fold' },
+    k: { position: 'edge', action: 'call' },
+    K: { position: 'above', action: 'call' }
+  };
+
+  function judgeF5(v, ctx) {
     var gotPos = (v && (v.position === 'in' || v.position === 'edge' || v.position === 'above')) ? v.position : null;
     var gotAct = (v && (v.action === 'call' || v.action === 'fold')) ? v.action : null;
-    var predicted = { position: null, action: null, percentile: null, cat: null };
-    var p = hero ? num(hero.percentile) : null;
-    if (p !== null) {
-      p = r1(p);
-      var d = r1(p - required);
-      predicted.percentile = p;
-      predicted.cat = hero.cat === undefined ? null : hero.cat;
-      predicted.position = d < -EDGE_BAND - EPS ? 'in' : (d <= EDGE_BAND + EPS ? 'edge' : 'above');
-      predicted.action = p < required - EPS ? 'fold' : 'call';
+    var got = { position: gotPos, action: gotAct };
+    var state = null;
+    if (ctx.found && ctx.solved && typeof ctx.solved.heroState === 'function') {
+      try { state = ctx.solved.heroState(ctx.found, ctx.hero); } catch (e) { state = null; }
+    }
+    if (!state || !hasOwn(STATE_MAP, state)) {
+      return { judged: false, ok: null, predicted: null, got: got, positionOk: null, note: F5_NONE_NOTE };
+    }
+    var m = STATE_MAP[state];
+    var mixed = state === 'f' || state === 'k';
+    var cat = null;
+    if (typeof ctx.solved.heroCombo === 'function') {
+      try { var cb = ctx.solved.heroCombo(ctx.found, ctx.hero); cat = cb && cb.cat !== undefined ? cb.cat : null; } catch (e2) { cat = null; }
     }
     return {
-      ok: predicted.action !== null && gotAct === predicted.action,
-      predicted: predicted,
-      got: { position: gotPos, action: gotAct },
-      positionOk: predicted.position !== null && gotPos === predicted.position,
+      judged: true,
+      ok: mixed ? gotAct !== null : gotAct === m.action,
+      predicted: { position: m.position, action: m.action, state: state, mixed: mixed, percentile: null, cat: cat },
+      got: got,
+      positionOk: gotPos === m.position,
       note: F5_NOTE
     };
+  }
+
+  function solvedNote(solved) {
+    try { return (solved && typeof solved.note === 'function' && solved.note(SIT)) || ''; } catch (e) { return ''; }
   }
 
   // ---------------------------------------------------------------- 本体
 
   /**
    * judge(sheet, spot, range, deps) → Verdict（SPEC-judge §2.2）
-   *   deps = { cards, range, baseline }。省略時は PD.cards／PD.range／PD.gaps.BASELINE_FOLD（無ければ {33:30,50:40}）
+   *   deps = { cards, range, baseline, solved }。省略時は PD.cards／PD.range／PD.gaps.BASELINE_FOLD（無ければ {33:30,50:40}）／PD.solved
    */
   function judge(sheet, spot, range, deps) {
     var d = resolveDeps(deps);
@@ -340,15 +310,23 @@ PD.localjudge = (function () {
     if (!stats) return { available: false, reason: 'ボードの書き方が違います。' };
 
     var s = sheet || {};
-    var ctx = { api: api, cards: d.cards, range: range, board: sp.board, stats: stats };
+    var found = null;
+    if (d.solved && typeof d.solved.lookup === 'function') {
+      try { found = d.solved.lookup(SIT, sp.board, size) || null; } catch (e) { found = null; }
+    }
+    var info = null;
+    if (found && typeof d.solved.foldInfo === 'function') {
+      try { info = d.solved.foldInfo(found) || null; } catch (e2) { info = null; }
+    }
+    var ctx = { api: api, cards: d.cards, range: range, board: sp.board, stats: stats, solved: d.solved, found: found, foldInfo: info, hero: sp.hero };
 
     var f1 = judgeF1(s.f1, required, size);
     var f2 = judgeF2(s.f2, stats);
     var f3 = judgeF3(s.f3, stats);
     var f4 = judgeF4(s.f4, stats, required, ctx);
-    var f5 = judgeF5(s.f5, stats.hero || null, required);
+    var f5 = judgeF5(s.f5, ctx);
 
-    var okCount = (f1.ok ? 1 : 0) + (f2.ok ? 1 : 0) + (f3.ok ? 1 : 0) + (f4.ok ? 1 : 0) + (f5.ok ? 1 : 0);
+    var okCount = (f1.ok ? 1 : 0) + (f2.ok ? 1 : 0) + (f3.ok ? 1 : 0) + (f4.ok ? 1 : 0) + (f5.ok === true ? 1 : 0);
 
     var sizeFold = 0;
     if (f1.diff !== null) {
@@ -366,10 +344,17 @@ PD.localjudge = (function () {
       required: required,
       f1: f1, f2: f2, f3: f3, f4: f4, f5: f5,
       stats: stats,
+      source: found ? 'solved' : 'none',
+      solved: found ? {
+        sit: found.sit, board: found.board, size: found.size,
+        fold: info ? info.fold : null, call: info ? info.call : null, raise: info ? info.raise : null,
+        cats: info ? info.cats : [],
+        note: solvedNote(d.solved)
+      } : null,
       summary: {
         okCount: okCount,
-        total: 5,
-        score: { size_fold: sizeFold, draw_protect: drawProtect, action: f5.ok ? 1 : 0 }
+        total: f5.judged ? 5 : 4,
+        score: { size_fold: sizeFold, draw_protect: drawProtect, action: f5.judged ? (f5.ok ? 1 : 0) : null }
       }
     };
   }
@@ -377,6 +362,7 @@ PD.localjudge = (function () {
   return {
     TOL: TOL,
     F5_NOTE: F5_NOTE,
+    F5_NONE_NOTE: F5_NONE_NOTE,
     normHand: normHand,
     judge: judge
   };

@@ -59,9 +59,9 @@ PD.sheet = (function () {
       ]
     },
     {
-      id: 'f4', slot: 40, label: '④ フォールドするハンドを弱い順にハンド名で挙げる', kind: 'foldlist', required: true, min: MIN.foldList,
+      id: 'f4', slot: 40, label: '④ フォールドするハンドをハンド名で挙げる', kind: 'foldlist', required: true, min: MIN.foldList,
       hints: [
-        'エアー（ペアもドローも無いハンド）を全部降ろして、①に足りますか？足りないなら、次に弱い層はどのハンドですか？',
+        'エアー（ペアもドローも無いハンド）を全部降ろすと、①に足りますか？ 数えたあとで、実際に降ろすハンドを選びます。解では、バックドアのあるエアーが残り、バックドアの無い弱い Aハイ・Kハイ が代わりに降りることがあります。',
         '先に数えてハンド名で挙げ、そのあとで「足りる・足りない」を言ってください。印象から入らないようにします。'
       ]
     },
@@ -258,12 +258,12 @@ PD.sheet = (function () {
     var list = Array.isArray(v.foldList) ? v.foldList : [];
     if (!allValidHands(list)) return ng('④のフォールドするハンドの書き方が違います。A4s・AKo・55 のように入れてください。');
     var minList = compact ? MIN.speedFoldList : MIN.foldList;
-    if (list.length < minList) return ng('④のフォールドするハンドを、弱い順に最低' + minList + 'つ入れてください。');
+    if (list.length < minList) return ng('④のフォールドするハンドを、最低' + minList + 'つ入れてください。');
     if (compact && list.length > SPEED_OPTIONS.maxFoldList) return ng('④のフォールドするハンドは、スピードでは最大' + SPEED_OPTIONS.maxFoldList + 'つまでです。');
     if (!compact && enough === 'no') {
       var next = Array.isArray(v.nextLayer) ? v.nextLayer : [];
       if (!allValidHands(next)) return ng('④の次の層のハンド名の書き方が違います。A4s・AKo・55 のように入れてください。');
-      if (next.length < MIN.nextLayer) return ng('④で足りない分を、次に弱い層から降ろすハンドで補ってください。最低' + MIN.nextLayer + 'つ入れてください。');
+      if (next.length < MIN.nextLayer) return ng('④で足りない分を、エアー以外から降ろすハンドで補ってください。最低' + MIN.nextLayer + 'つ入れてください。');
     }
     return ok();
   }

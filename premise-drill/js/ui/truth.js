@@ -69,13 +69,20 @@ PD.ui.truth = (function () {
   // ---- アプリ判定（PD.localjudge）：BB の守りレンジ表が埋まっていれば Wizard 無しで①〜⑤を判定する ----
   var FIELD_LABEL = {
     f1: '① サイズに対する必要フォールド%', f2: '② 自分のレンジの3バケツ%', f3: '③ トラッシュの中でドローを持つハンド',
-    f4: '④ フォールドするハンドを弱い順にハンド名で挙げる', f5: '⑤ 自分のハンドはどこ'
+    f4: '④ フォールドするハンドをハンド名で挙げる', f5: '⑤ 自分のハンドはどこ'
   };
   var POS_LABEL = { 'in': 'フォールドするハンドの中', edge: '境界', above: 'フォールドするハンドの上' };
   /** 判定結果（画面内キャッシュ）。entry.local には stats を除いた写しを残す（ログに保存される） */
+  /** 解の読み込みが終わっているか（解の機能が無い環境では、待つものが無いので true） */
+  function solvedLoaded() {
+    var SV = PD.solved;
+    if (!SV || typeof SV.loadedCount !== 'function') return true;
+    try { return SV.loadedCount('bb_call_btn') > 0; } catch (e) { return true; }
+  }
   function localVerdict(entry) {
     var s = sessionFor(entry);
-    if (s.local !== undefined) return s.local;
+    // 解がまだ読み込まれていない間に作った判定は、読み込み後に作り直す
+    if (s.local !== undefined && (s.localReady || !solvedLoaded())) return s.local;
     var LJ = dep('localjudge', '../localjudge');
     var R = dep('range', '../range');
     var v = null;
@@ -83,6 +90,7 @@ PD.ui.truth = (function () {
       try { v = LJ.judge(entry.sheet, entry.spot, R.load()); } catch (e) { v = null; }
     }
     s.local = v;
+    s.localReady = solvedLoaded();
     if (v) {
       var copy = {};
       for (var k in v) if (Object.prototype.hasOwnProperty.call(v, k) && k !== 'stats') copy[k] = v[k];
@@ -373,9 +381,11 @@ PD.ui.truth = (function () {
     var lvOk = !!(lv && lv.available);
     if (ac.cand !== null) {
       text = '○候補 ' + ac.cand + ' 点：⑤=' + actWord(ac.action, '未記入') + '。正解ではフォールドが ' + t.heroFold + '% なので、答えは' + actWord(ac.truthAct) + 'です。';
-    } else if (lvOk && lv.f5 && lv.f5.predicted) {
+    } else if (lvOk && lv.f5 && lv.f5.judged && lv.f5.predicted) {
       ac = { cand: lv.f5.ok ? 1 : 0 };
-      text = '○候補 ' + ac.cand + ' 点：⑤=' + actWord(lv.f5.got && lv.f5.got.action, '未記入') + '。アプリの予測は' + actWord(lv.f5.predicted.action) + 'です（Wizard を見たら、そちらを優先します）。';
+      text = '○候補 ' + ac.cand + ' 点：⑤=' + actWord(lv.f5.got && lv.f5.got.action, '未記入') + '。' +
+        (lv.f5.predicted.mixed ? '解では、フォールドとコールのどちらもあります' : '解では' + actWord(lv.f5.predicted.action) + 'です') +
+        '（Wizard を見たら、そちらを優先します）。';
     } else {
       text = '正解（自分のハンドのフォールド%）を入れると、候補が出ます。';
     }
@@ -613,10 +623,15 @@ PD.ui.truth = (function () {
     if (f3.missingRanks && f3.missingRanks.length) f3note.push('見落とし ' + f3.missingRanks.join('・'));
     if (f3.extraRanks && f3.extraRanks.length) f3note.push('余分 ' + f3.extraRanks.join('・'));
     var f4note = [];
+    if (f4.listJudged && f4.solved && isNum(f4.solved.fold)) {
+      var catText = (Array.isArray(f4.solved.cats) ? f4.solved.cats : []).map(function (c) { return c.label + ' ' + c.fold + '%'; }).join('・');
+      f4note.push('解では全体の ' + f4.solved.fold + '% がフォールドします。区分ごとのフォールド率：' + catText + '。');
+    } else if (!f4.listJudged) {
+      f4note.push('このボード・サイズの解はまだ無いので、ハンド名は判定していません。');
+    }
     if (Array.isArray(f4.invalid) && f4.invalid.length) {
       f4note.push(f4.invalid.map(function (x) { return x.hand + '（' + x.why + '）'; }).join('、'));
     }
-    if (f4.orderOk === false) f4note.push('並びが弱い順になっていません');
     var rows =
       localRow('f1', f1.ok, pctText(f1.got), pctText(f1.expect) + (isNum(f1.pureAlpha) ? '（計算上の α ' + f1.pureAlpha + '%）' : '')) +
       localRow('f2', f2.ok, bucketsText(f2.got), bucketsText(f2.expect)) +
@@ -624,13 +639,16 @@ PD.ui.truth = (function () {
         ranksText(f3exp.ranks, false) + '／移る量 ' + pctText(f3exp.shiftPct), f3note.join('／')) +
       localRow('f4', f4.ok, 'エアー ' + pctText(f4got.pureAirPct) + '／' + enoughText(f4got.enough),
         'エアー ' + pctText(f4exp.pureAir) + '／' + enoughText(f4exp.enough), f4note.join('／')) +
-      localRow('f5', f5.ok, (POS_LABEL[f5got.position] || '—') + '・' + actWord(f5got.action),
-        '予測：' + (POS_LABEL[pred.position] || '—') + '・' + actWord(pred.action) +
-        (isNum(pred.percentile) ? '（レンジの弱い方から ' + pred.percentile + '% 地点）' : ''),
-        '⑤は仮の序列からの予測です。GTO の正解ではありません。');
+      localRow('f5', f5.judged ? f5.ok : null, (POS_LABEL[f5got.position] || '—') + '・' + actWord(f5got.action),
+        f5.judged ? (pred.mixed ? '境界・混合（フォールドとコールのどちらも正解）' : (POS_LABEL[pred.position] || '—') + '・' + actWord(pred.action)) : '—',
+        f5.judged ? '自分のソルバーで解いた解です。' : 'このボード・サイズの解はまだありません。下の Wizard で確かめてください。');
     var okN = (v.summary && isNum(v.summary.okCount)) ? v.summary.okCount : 0;
-    return head + '<h2>アプリ判定 <span class="pd-truth-total">' + okN + '/5</span></h2>' +
-      '<p class="pd-small pd-mute">BB の守りレンジ表とボードから、自動で計算しています。必要フォールド% は暗記値の ' + esc(fmt(v.required)) + '% です。①〜④は厳密で、⑤は予測です。</p>' +
+    var totalN = (v.summary && isNum(v.summary.total)) ? v.summary.total : 4;
+    var lastSentence = v.source === 'solved'
+      ? '④のハンド名と⑤は、自分のソルバーで解いた解で採点しています。'
+      : '④のハンド名と⑤は、このボード・サイズの解がまだ無いので判定していません。';
+    return head + '<h2>アプリ判定 <span class="pd-truth-total">' + okN + '/' + totalN + '</span></h2>' +
+      '<p class="pd-small pd-mute">BB の守りレンジ表とボードから、自動で計算しています。必要フォールド% は暗記値の ' + esc(fmt(v.required)) + '% です。①〜③と④のエアーの量は、レンジ表からの計算です。' + lastSentence + '</p>' +
       '<ul class="pd-truth-local-rows">' + rows + '</ul></article>';
   }
 

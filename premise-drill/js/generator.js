@@ -1,5 +1,7 @@
 // premise-drill: PD.gen（T2）。出題アルゴリズム（SPEC ⑤）。cards・wizard 依存（node では require で解決）。
-// ソルバー数値は一切使わない。カードの組合せ（数学）とクラス定義（構造）のみで出題する。
+// ソルバー数値は使わない。カードの組合せ（数学）とクラス定義（構造）で出題する。
+// 例外：PD.solved（任意）に解いたボードが読み込まれていれば、ボードはその中から選び、サイズは解にあるサイズに絞り、
+//   Hero は解に状態があるものを採る（解が無ければ今までの乱数生成）。
 //   CLASS_WEIGHTS / HERO_POOLS / FAMILIES / FALLBACK_BOARDS
 //   generateSpot / spotFromManual / parseShorthand / familyOf / nextSpot
 var root = typeof window !== 'undefined' ? window : globalThis;
@@ -41,7 +43,13 @@ PD.gen = (function () {
     return dep('gaps', './gaps');
   }
 
+  /** solved は任意依存（解いたボードから出題する。無い・未読込なら今までの乱数生成） */
+  function optSolved() {
+    return PD.solved || null;
+  }
+
   // ---------------------------------------------------------------- 定数
+  var SOLVED_SIT = 'bb_call_btn';
   var VILLAIN_POS = 'BTN';                 // トライアルは BTN 固定（他ポジションは Phase C）
   var NODE = 'BTN2.5-BBcall-x-cb';
   var DEFAULT_SIZES = [33, 50];
@@ -293,7 +301,13 @@ PD.gen = (function () {
     return true;
   }
 
-  function drawHero(board, r) {
+  /** 解のあるボード・サイズなら、そのハンドの状態が解にあるものだけ採る（found が null なら条件なし） */
+  function heroFits(found, hc, sv) {
+    if (!found) return true;
+    try { return !!sv.heroState(found, needCards().fmt(hc)); } catch (e) { return true; }
+  }
+
+  function drawHeroWith(board, r, found, sv) {
     var U = needUtil();
     var pools = poolList();
     var i, j, k;
@@ -303,17 +317,29 @@ PD.gen = (function () {
       var opts = suitOptions(hand, pool.rule, board);
       if (!opts.length) continue;
       var hc = U.pick(opts, r);
-      if (heroAccepted(hc, board)) return { cards: hc, pool: pool.id };
+      if (heroAccepted(hc, board) && heroFits(found, hc, sv)) return { cards: hc, pool: pool.id };
     }
-    // 決定論的フォールバック：全候補を順に走査（理論上はここで必ず見つかる）
+    // 決定論的フォールバック：全候補を順に走査（解の条件があるときは、見つからなければ null）
     for (i = 0; i < pools.length; i++) {
       for (j = 0; j < pools[i].hands.length; j++) {
         var all = suitOptions(pools[i].hands[j], pools[i].rule, board);
         for (k = 0; k < all.length; k++) {
-          if (heroAccepted(all[k], board)) return { cards: all[k], pool: pools[i].id };
+          if (heroAccepted(all[k], board) && heroFits(found, all[k], sv)) return { cards: all[k], pool: pools[i].id };
         }
       }
     }
+    return null;
+  }
+
+  function drawHero(board, r, size) {
+    var found = null;
+    var sv = optSolved();
+    if (sv && typeof sv.lookup === 'function' && typeof sv.heroState === 'function' && isNum(size)) {
+      try { found = sv.lookup(SOLVED_SIT, needCards().fmt(board), size) || null; } catch (e) { found = null; }
+    }
+    var got = drawHeroWith(board, r, found, sv);
+    if (!got && found) got = drawHeroWith(board, r, null, sv);   // どれも採れなければ今までの条件に戻る
+    if (got) return got;
     throw new Error('PD.gen: このボードでは Hero プールからハンドを作れません: ' + needCards().fmt(board));
   }
 
@@ -336,8 +362,48 @@ PD.gen = (function () {
     return p.ok ? sortDesc(p.cards) : null;
   }
 
+  // 解いたボードのクラス分けのキャッシュ（ボードの一覧が変わったら作り直す）
+  var solvedCache = { ids: null, n: -1, byCls: null };
+
+  /** 解いたボードの id を、クラスごとに分けたもの。解が1枚も無ければ null */
+  function solvedByClass() {
+    var sv = optSolved();
+    if (!sv || typeof sv.boardIds !== 'function') return null;
+    var ids;
+    try { ids = sv.boardIds(SOLVED_SIT); } catch (e) { return null; }
+    if (!Array.isArray(ids) || !ids.length) return null;
+    if (solvedCache.ids !== ids || solvedCache.n !== ids.length) {
+      var C = needCards();
+      var by = {};
+      for (var i = 0; i < ids.length; i++) {
+        var b = parseFixedBoard(ids[i]);
+        if (!b) continue;
+        var cls = C.classifyBoard(b).cls;
+        (by[cls] || (by[cls] = [])).push(ids[i]);
+      }
+      solvedCache = { ids: ids, n: ids.length, byCls: by };
+    }
+    return solvedCache.byCls;
+  }
+
+  /** サイズ候補を、解にあるサイズとの共通部分に絞る（解が無い・空になるなら元のまま） */
+  function narrowSizes(sizes) {
+    var sv = optSolved();
+    if (!solvedByClass() || !sv || !Array.isArray(sv.SIZES)) return sizes;
+    var out = sizes.filter(function (z) { return sv.SIZES.indexOf(z) >= 0; });
+    return out.length ? out : sizes;
+  }
+
   function sampleBoard(cls, r) {
     var C = needCards();
+    var by = solvedByClass();
+    if (by && by[cls] && by[cls].length) {
+      var list = by[cls];
+      var k = Math.floor(r() * list.length);
+      if (k >= list.length) k = list.length - 1;
+      var sb = parseFixedBoard(list[k]);
+      if (sb) return sb;
+    }
     var want = (cls === 'dry_high' || cls === 'bw_sd') ? 'high' : cls;
     var i;
     for (i = 0; i < MAX_BOARD_TRIES; i++) {
@@ -407,9 +473,9 @@ PD.gen = (function () {
     var sizes = normSizes(opts.sizes);
     var fam = opts.family ? parseFamily(opts.family) : null;
     var cls = fam ? fam.cls : U.weighted(classList(), r).id;
-    var size = (fam && fam.size) ? fam.size : U.pick(sizes, r);
+    var size = (fam && fam.size) ? fam.size : U.pick(narrowSizes(sizes), r);
     var board = sampleBoard(cls, r);
-    var hero = drawHero(board, r);
+    var hero = drawHero(board, r, size);
     var id = 's_' + hash36(seed + '|' + (fam ? opts.family : '') + '|' + sizes.join(','));
     return buildSpot(board, hero.cards, hero.pool, size, seed, id);
   }
@@ -615,7 +681,7 @@ PD.gen = (function () {
     var list = classList(recent);
     if (!list.length) list = classList();
     var cls = U.weighted(list, r).id;
-    var size = U.pick(sizes, r);
+    var size = U.pick(narrowSizes(sizes), r);
     return { spot: generateSpot({ family: cls + '_' + size, sizes: sizes, seed: spotSeed() }), reason: 'random' };
   }
 
