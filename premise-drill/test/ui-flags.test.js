@@ -56,7 +56,7 @@ module.exports = {
       var BTN = '調べたら違った';
 
       // ================= 暗記（pick） =================
-      var card = memo.CARD_BY_ID.pick_ace_call4b;
+      var card = memo.CARD_BY_ID.pick_ace_call4c;
       assert.ok(card, 'pick のカード');
       var mctx = { memo: { state: memo.defaultState(), items: [{ card: card, kind: 'pick' }], idx: 0, phase: 'ask', result: null } };
       assert.ok(memoUi.html(mctx).indexOf(BTN) < 0, '答える前は出ない');

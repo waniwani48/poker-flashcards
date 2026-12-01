@@ -446,12 +446,12 @@ PD.ui.memo = (function () {
     var full = [];
     var part = [];
     v.hands.forEach(function (x) { (x.part ? part : full).push(x.hand); });
-    // 見出しの％はカードの正解（覚える値）。数えた値と違うときだけ「丸める前」を添える
+    // 見出しの％はカードの正解（覚える値）。数えた値と2以上違うときだけ「表のハンドだけで数えると」を添える
     var raw = Math.round(v.pct);
     var shown = (typeof card.a === 'number') ? card.a : raw;
     var mpNode = h.nodeById(mp.node);
     var awayLabel = (mp.action === 'call' ? ((mpNode && mpNode.raiseLabel) || 'レイズ') : 'コール') + 'に回る';
-    var line = (BUCKET_NAME[mp.bucket] || mp.bucket) + ' ' + shown + '%' + (shown !== raw ? '（丸める前 ' + raw + '）' : '') + '：';
+    var line = (BUCKET_NAME[mp.bucket] || mp.bucket) + ' ' + shown + '%' + (Math.abs(shown - raw) >= 2 ? '（表のハンドだけで数えると ' + raw + '）' : '') + '：';
     var fullText = full.length ? h.handsText(full) : '';
     var partText = part.length ? h.handsText(part) : '';
     if (!fullText && !partText) line += 'なし';
@@ -537,7 +537,7 @@ PD.ui.memo = (function () {
   /** 答え合わせの最後に出す「出どころ」の1行 */
   function srcLine(card) {
     if (card.deck === 'bias') return '出どころ：講座のノート（講師の発言と、画面に出ていた数字）です。';
-    if (card.map) return '出どころ：ソルバーの解を4段階に丸めたレンジから計算。全体の頻度と照合済みです。';
+    if (card.map) return '出どころ：GTO Wizard の解の頻度から数えた値です（2026-12-01 に数え直し）。表は4段階に丸めてあり、低い頻度のハンドは出ません。';
     if (card.hand) {
       return card.conf === 'two'
         ? '確かさ：2つのソルバーで同じ答えです。'

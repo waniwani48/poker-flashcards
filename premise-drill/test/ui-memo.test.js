@@ -189,8 +189,8 @@ function run(assert) {
   assert.ok(hPickOk.indexOf('data-state="wrong"') < 0 && hPickOk.indexOf('○ 正解') >= 0, '正解時は赤なし');
   assert.ok(hPickOk.indexOf('覚え方：') >= 0 && hPickOk.indexOf('pd-memo-mnemo') >= 0, '覚え方を出す');
   assert.ok(/data-act="pick-next"/.test(hPickOk), '「次へ」が出る');
-  var hPickNg = memoUi.html(ctxWith({ items: pickItems(), phase: 'reveal', result: { pick: 20, ok: false, unknown: false } }));
-  assert.ok(/data-v="20" data-state="wrong"/.test(hPickNg) && /data-v="13" data-state="correct"/.test(hPickNg), '押した不正解が赤・正解が緑');
+  var hPickNg = memoUi.html(ctxWith({ items: pickItems(), phase: 'reveal', result: { pick: 19, ok: false, unknown: false } }));
+  assert.ok(/data-v="19" data-state="wrong"/.test(hPickNg) && /data-v="13" data-state="correct"/.test(hPickNg), '押した不正解が赤・正解が緑');
   var hPickUnk = memoUi.html(ctxWith({ items: pickItems(), phase: 'reveal', result: { pick: null, ok: false, unknown: true } }));
   assert.ok(/data-v="13" data-state="correct"/.test(hPickUnk) && hPickUnk.indexOf('data-state="wrong"') < 0, 'わからないは正解だけ示す');
   assert.ok(hPickUnk.indexOf('答え：') >= 0 && hPickUnk.indexOf('覚え方：') >= 0, 'わからないは答えと覚え方');
@@ -221,19 +221,19 @@ function run(assert) {
   assert.deepStrictEqual(calls, [['pick', 20], ['pick', null], ['next']], 'pick のクリックが app へ渡る');
 
   // ---- map／hand カード（レンジ表） ----
-  var mapCard = realMemoForPick.CARDS.filter(function (c) { return c.id === 'pick_ace_call4b'; })[0];
+  var mapCard = realMemoForPick.CARDS.filter(function (c) { return c.id === 'pick_ace_call4c'; })[0];
   assert.ok(mapCard && mapCard.map, 'map カードがある');
   function oneItem(c) { return [{ card: c, kind: 'pick' }]; }
   var hMapAsk = memoUi.html(ctxWith({ items: oneItem(mapCard), phase: 'ask' }));
   assert.ok(hMapAsk.indexOf('pd-hm-cell') < 0, 'ask にレンジ表は出ない');
-  var hMap = memoUi.html(ctxWith({ items: oneItem(mapCard), phase: 'reveal', result: { pick: 30, ok: true, unknown: false } }));
+  var hMap = memoUi.html(ctxWith({ items: oneItem(mapCard), phase: 'reveal', result: { pick: 32, ok: true, unknown: false } }));
   assert.strictEqual((hMap.match(/class="pd-hm-cell"/g) || []).length, 169, 'レンジ表は169セル');
   assert.ok(/data-kind="hit"/.test(hMap) && /data-kind="away"/.test(hMap) && /data-part="1"/.test(hMap), 'hit／away／part が出る');
-  assert.ok(hMap.indexOf('Aハイ 30%：AJs／一部：AQo') >= 0, 'ハンドの行：' + (hMap.match(/Aハイ[^<]*/) || [''])[0]);
+  assert.ok(hMap.indexOf('Aハイ 32%（表のハンドだけで数えると 30）：AJs／一部：AQo') >= 0, 'ハンドの行：' + (hMap.match(/Aハイ[^<]*/) || [''])[0]);
   assert.ok(hMap.indexOf('ジャムに回る：') >= 0 && hMap.indexOf('AKs') >= 0, 'ジャムに回る行');
   assert.ok(hMap.indexOf('聞かれた部分') >= 0 && hMap.indexOf('一部だけ') >= 0, '凡例');
   assert.ok(hMap.indexOf('pd-hm-grid') < hMap.indexOf('覚え方：') && hMap.indexOf('○ 正解') < hMap.indexOf('pd-hm-grid'), '並び：○×→表→覚え方');
-  var mapRaise = realMemoForPick.CARDS.filter(function (c) { return c.id === 'pick_pocket_bet3'; })[0];
+  var mapRaise = realMemoForPick.CARDS.filter(function (c) { return c.id === 'pick_pocket_bet3c'; })[0];
   var hMapR = memoUi.html(ctxWith({ items: oneItem(mapRaise), phase: 'reveal', result: { pick: null, ok: false, unknown: true } }));
   assert.ok(hMapR.indexOf('コールに回る') >= 0 && hMapR.indexOf('答え：') >= 0, 'raise のカードは「コールに回る」');
 
@@ -253,7 +253,7 @@ function run(assert) {
   assert.ok(hHandUnk.indexOf('答え：<span>コール</span>') >= 0, '文字の答え');
 
   // 出どころ（3種類）：pick の答え合わせの最後（覚え方の下）に1行
-  var SRC_MAP = '出どころ：ソルバーの解を4段階に丸めたレンジから計算。全体の頻度と照合済みです。';
+  var SRC_MAP = '出どころ：GTO Wizard の解の頻度から数えた値です（2026-12-01 に数え直し）。表は4段階に丸めてあり、低い頻度のハンドは出ません。';
   var SRC_TWO = '確かさ：2つのソルバーで同じ答えです。';
   var SRC_ONE = '確かさ：1つのソルバーで確認した答えです。境目のハンドは、ソルバーによって変わることがあります。';
   var SRC_PLAIN = '出どころ：同梱レンジから計算した値です。';
@@ -271,7 +271,7 @@ function run(assert) {
   assert.ok(hSrcTwo.indexOf('pd-src') >= 0 && hSrcTwo.indexOf(SRC_TWO) >= 0 && hSrcTwo.indexOf(SRC_ONE) < 0, 'conf=two');
   var hSrcOne = srcOf('pick_hand_btn_vs_3bet_AA');
   assert.ok(hSrcOne.indexOf(SRC_ONE) >= 0 && hSrcOne.indexOf(SRC_TWO) < 0, 'conf=one');
-  var hSrcPlain = srcOf('pick_air_k72');
+  var hSrcPlain = srcOf('pick_air_k72b');
   assert.ok(hSrcPlain.indexOf('class="pd-src pd-small">' + SRC_PLAIN) >= 0, 'それ以外の pick');
   assert.ok(hSrcPlain.indexOf('覚え方：') < hSrcPlain.indexOf('pd-src'), '出どころは覚え方の下（plain）');
   var hSrcAsk = memoUi.html(ctxWith({ items: oneItem(mapCard), phase: 'ask' }));

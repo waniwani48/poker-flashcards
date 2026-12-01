@@ -106,8 +106,8 @@ module.exports = {
     [1, 2, 3, 4].forEach(function (g) {
       var gs = picks.filter(function (c) { return c.grp === g; });
       assert.strictEqual(gs.length, 4, 'grp' + g + ' は4枚');
-      assert.deepStrictEqual(gs.map(function (c) { return c.a; }).sort(function (a, b) { return a - b; }),
-        gs[0].opts.slice().sort(function (a, b) { return a - b; }), 'grp' + g + ' の a の集合が opts と一致');
+      // v42：選択肢は場面ごと。a が自分の opts に入っていることは上で確かめている
+      assert.strictEqual(gs.filter(function (c) { return c.opts.indexOf(c.a) >= 0; }).length, 4, 'grp' + g + ' の a は各 opts の中');
     });
     var ps = memo.todaySet(memo.defaultState(), T0, rng).filter(function (i) { return i.card.deck === 'pick'; });
     assert.strictEqual(ps.length, 8, 'pick は grp 単位で10枚を超える手前まで（8枚）');
@@ -115,10 +115,10 @@ module.exports = {
     assert.deepStrictEqual(ps.map(function (i) { return i.card.id; }), picks.slice(0, 8).map(function (c) { return c.id; }), '同じ grp 内は定義順');
     // 期日の来た pick と新規が混ざっても grp 順
     var ms = memo.defaultState();
-    ms.cards.pick_air_k72 = { box: 0, due: T0, reps: 1, lapses: 1, lastAt: null, note: '' };
+    ms.cards.pick_air_k72b = { box: 0, due: T0, reps: 1, lapses: 1, lastAt: null, note: '' };
     var ps2 = memo.todaySet(ms, T0, rng).filter(function (i) { return i.card.deck === 'pick'; });
     for (var pj = 1; pj < ps2.length; pj++) assert.ok(ps2[pj - 1].card.grp <= ps2[pj].card.grp, '混在でも grp 昇順');
-    assert.ok(ps2.some(function (i) { return i.card.id === 'pick_air_k72'; }), '期日の来た pick も出る');
+    assert.ok(ps2.some(function (i) { return i.card.id === 'pick_air_k72b'; }), '期日の来た pick も出る');
     // 翌日以降：grp1・2 を済ませた状態では grp3＋grp4（8枚）。grp5 を足すと12枚で超えるので止まる
     var msG = memo.defaultState();
     picks.filter(function (c) { return c.grp <= 2; }).forEach(function (c) {
@@ -131,10 +131,10 @@ module.exports = {
     // バケツのカードに map／v29 の id
     var pkById = {};
     picks.forEach(function (c) { pkById[c.id] = c; });
-    ['ace', 'king', 'rest'].forEach(function (b) {
-      assert.ok(pkById['pick_' + b + '_call4b'] && !pkById['pick_' + b + '_call4'], b + ' の call4 は call4b');
+    ['pocket', 'ace', 'king', 'rest'].forEach(function (b) {
+      ['bet3c', 'call3c', 'call4c', 'call'].forEach(function (s) { assert.ok(pkById['pick_' + b + '_' + s], b + ' の ' + s); });
+      ['bet3', 'call3', 'call4', 'call4b'].forEach(function (s) { assert.ok(!pkById['pick_' + b + '_' + s], b + ' の旧 id ' + s + ' は無い'); });
     });
-    assert.ok(pkById.pick_pocket_call4, 'pocket は call4 のまま');
     var mapSits = [['bb_vs_open', 'call'], ['bb_vs_open', 'raise'], ['btn_vs_3bet', 'call'], ['bb_vs_4bet', 'call']];
     picks.filter(function (c) { return c.grp <= 4; }).forEach(function (c) {
       assert.ok(c.map && c.map.bucket, c.id + ' に map');
@@ -242,15 +242,41 @@ module.exports = {
     assert.strictEqual(memo.anchorSteps().length, 4);
     assert.strictEqual(memo.checkAnchor('anchor_hit', '18 14 8 4').ok, true);
     assert.strictEqual(memo.checkAnchor('anchor_fd', '11 20 9').ok, true);
-    assert.strictEqual(memo.checkAnchor('anchor_sd', '0 10 30').ok, true);
-    assert.strictEqual(memo.checkAnchor('anchor_hi', '20 15').ok, true);
-    assert.strictEqual(memo.checkAnchor('anchor_air', '60 50 30 10').ok, true);
-    assert.strictEqual(memo.checkAnchor('anchor_3bp_bet', '20 40 15 25').ok, true);
-    assert.strictEqual(memo.checkAnchor('anchor_3bp_call', '30 35 25 10').ok, true);
-    assert.strictEqual(memo.checkAnchor('anchor_4bp_call', '25 30 10 35').ok, true);
-    ['anchor_3bp_bet', 'anchor_3bp_call', 'anchor_4bp_call', 'anchor_base'].forEach(function (id) {
+    assert.strictEqual(memo.checkAnchor('anchor_sd2', '0 7 26').ok, true);
+    assert.strictEqual(memo.checkAnchor('anchor_sd2', '0 10 30').ok, false, '10 は 7 から3離れる');
+    assert.strictEqual(memo.checkAnchor('anchor_sd2', '0 9 24').ok, true);
+    assert.strictEqual(memo.checkAnchor('anchor_hi2', '20 15').ok, true);
+    assert.strictEqual(memo.checkAnchor('anchor_hi2', '19 15').ok, false);
+    assert.strictEqual(memo.checkAnchor('anchor_hi2', '22 15').ok, true);
+    assert.strictEqual(memo.checkAnchor('anchor_air2', '60 54 30 10').ok, true);
+    assert.strictEqual(memo.checkAnchor('anchor_air2', '60 50 30 10').ok, false);
+    assert.strictEqual(memo.checkAnchor('anchor_air2', '62 54 30 12').ok, true);
+    assert.strictEqual(memo.checkAnchor('anchor_sd', '0 7 26'), null, '旧 id は無い');
+    assert.strictEqual(memo.checkAnchor('anchor_3bp_bet2', '19 38 17 26').ok, true);
+    assert.strictEqual(memo.checkAnchor('anchor_3bp_call2', '26 33 22 19').ok, true);
+    assert.strictEqual(memo.checkAnchor('anchor_4bp_call2', '17 32 18 32').ok, true);
+    // ±2 まで正解（この3枚だけ）
+    assert.strictEqual(memo.checkAnchor('anchor_3bp_bet2', '20 40 15 25').ok, true, '±2 ちょうどは ok');
+    assert.strictEqual(memo.checkAnchor('anchor_3bp_bet2', '22 38 17 26').ok, false, '+3 は ng');
+    assert.strictEqual(memo.checkAnchor('anchor_3bp_call2', '24 35 20 21').ok, true);
+    assert.strictEqual(memo.checkAnchor('anchor_4bp_call2', '15 34 16 34').ok, true);
+    assert.strictEqual(memo.checkAnchor('anchor_4bp_call2', '17 32 18 35').ok, false);
+    assert.strictEqual(memo.checkAnchor('anchor_3bp_bet2', '19 38 17').ok, false, '個数が違えば ng');
+    assert.strictEqual(memo.checkAnchor('anchor_hit', '17 14 8 4').ok, false, 'ほかのカードは完全一致');
+    assert.strictEqual(memo.checkAnchor('anchor_base', '14 23 18 46').ok, false, 'anchor_base も完全一致');
+    assert.strictEqual(memo.checkAnchor('anchor_3bp_bet', '19 38 17 26'), null, '旧 id は無い');
+    ['anchor_3bp_bet2', 'anchor_3bp_call2', 'anchor_4bp_call2', 'anchor_base'].forEach(function (id) {
       var e = memo.checkAnchor(id, '').expect;
-      assert.strictEqual(e.reduce(function (a, b) { return a + b; }, 0), 100, id + ' は合計100');
+      assert.strictEqual(e.reduce(function (a, b) { return a + b; }, 0), id === 'anchor_4bp_call2' ? 99 : 100, id + ' の合計（4bp だけ四捨五入で99）');
+    });
+    // タップ式の数字カード：選択肢の差が4以上（差4は pick_hit_a／k9／85／4 の4枚だけ。今回の対象外）、a を含む、4つ、重複なし
+    memo.CARDS.forEach(function (c) {
+      if (c.deck !== 'pick' || typeof c.a !== 'number') return;
+      var o = c.opts.slice().sort(function (x, y) { return x - y; });
+      assert.strictEqual(o.length, 4, c.id + ' は4つ');
+      assert.strictEqual(new Set(o).size, 4, c.id + ' に重複なし');
+      assert.ok(o.indexOf(c.a) >= 0, c.id + ' の opts に a');
+      for (var k = 1; k < o.length; k++) assert.ok(o[k] - o[k - 1] >= 4, c.id + ' の選択肢の差が4以上：' + o.join(','));
     });
     memo.CARDS.forEach(function (c) {
       if (c.deck === 'anchor' && c.kind === 'text') assert.ok(memo.checkAnchor(c.id, ''), c.id + ' に暗記値がある');

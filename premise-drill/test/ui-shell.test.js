@@ -192,7 +192,7 @@ module.exports = {
       assert.ok(gd.indexOf('data-act="guide-back"') >= 0 && gd.indexOf('← 一覧') >= 0, '上に「← 一覧」');
       assert.ok(gd.indexOf('← 前へ') >= 0 && gd.indexOf('次へ →') >= 0, '下に前へ／次へ');
       assert.ok(gd.indexOf('data-id="c-three"') >= 0 && gd.indexOf('data-id="c-shape"') >= 0, '前後は一覧の並び');
-      assert.ok(gd.indexOf('<strong>K72 で約 60、T72 で約 50、T86 で約 30、987 の2トーンで約 10</strong>') >= 0, '太字は strong');
+      assert.ok(gd.indexOf('<strong>K72 で約 62、T72 で約 54、T86 で約 30、987 の2トーンで約 12</strong>') >= 0, '太字は strong');
       var rd = JSON.parse(localStorage.getItem('pd_read_v1'));
       assert.ok(rd.read['c-fund'] && Object.keys(rd.read).length === 1, '開いた記事が既読');
       var gl2 = guide.html({ guideOpen: null });
