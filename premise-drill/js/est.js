@@ -84,8 +84,19 @@ PD.est = (function () {
     var i;
     var sit = sitById(sitId);
     var src = sit && sit.source;
-    if (!src || !src.weights) return w;
+    if (!src) return w;
     var hands = PD.range.HANDS;
+    if (src.kind === 'hands') {
+      // ハンドごとの重み（0〜1）をそのまま読む。追加レンジ（PD.rangesX）が既存の場面を置き換えたときだけ使う
+      var hd = PD.rangeData && PD.rangeData[src.key];
+      var hw = (hd && hd.w) || {};
+      for (i = 0; i < hands.length; i++) {
+        var y = hw[hands[i]];
+        w[hands[i]] = (typeof y === 'number' && y > 0) ? y : 0;
+      }
+      return w;
+    }
+    if (!src.weights) return w;
     if (src.kind === 'grid') {
       var d = PD.rangeData && PD.rangeData[src.key];
       var grid = d && d.grid;

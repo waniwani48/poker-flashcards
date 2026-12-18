@@ -31,7 +31,7 @@ PD.ui.est = (function () {
   var SOURCE_NOTE = '混ざるハンドは出題していません。';
   var RATE_NOTE = 'この表の割合は、ベットサイズが 33% と 75% の2種類だけの解のものです。GTO Wizard（サイズが4種類）とは 10pt ほどずれることがあります。数字は覚えず、どの区分がよく打つかだけを見てください。';
   /** GTO Wizard と照合済みの場面（受ける側の id → 照合したボードの枚数）。フォールド判断・ベット判断で別。照合したら足す */
-  var CHECKED_SITS = { fold: { bb_call_btn: 3, bb_call_utg: 2, bb_call_hj: 2, bb_call_co: 2, bb_call_sb: 2, btn_call_3bet: 1 }, bet: { bb_call_btn: 3, bb_call_utg: 1, bb_call_co: 1, bb_call_sb: 1 } };
+  var CHECKED_SITS = { fold: { bb_call_btn: 3, bb_call_utg: 2, bb_call_hj: 2, bb_call_co: 2, bb_call_sb: 2, btn_call_3bet: 3 }, bet: { bb_call_btn: 3, bb_call_utg: 1, bb_call_co: 1, bb_call_sb: 1 } };
   function checkedNote(item) {
     var n = CHECKED_SITS[isBet(item) ? 'bet' : 'fold'][item.sit];
     return n ? 'GTO Wizard と' + n + '枚のボードで照合済みです（ハンドの種類ごとに比べて、はっきりした種類の向きは、すべて一致）。' : UNCHECKED_NOTE;

@@ -69,7 +69,9 @@ module.exports = {
       var SIT = 'bb_call_btn';
       var real = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'solved', 'bb_call_btn.json'), 'utf8'));
       // 実データは何枚・何分割でもよい：総数は索引（＝各分割の合計）。旧形式のファイルは先頭の分割のコピー
-      var realIdx = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'solved', 'index.json'), 'utf8'));
+      // 3ベットポットは暗号化した側に移したので、作り物の6枚（test/solved-fixture.js）を索引に足して確かめる
+      var FXD = require('./solved-fixture');
+      var realIdx = FXD.readData(ROOT, 'index.json');
       var nBoards = realIdx.sits[SIT].chunks.reduce(function (a, c) { return a + c.boards; }, 0);
       assert.strictEqual(realIdx.sits[SIT].boards, nBoards, '索引の総数＝各分割の合計');
       var NO_DATA = '解いたデータを読み込めませんでした。通信できる場所で開き直してください。';
@@ -102,7 +104,7 @@ module.exports = {
       // ---- 読み込み（差し替えた fetch）→ ホームを描き直す ----
       S.setFetch(function (url) {
         var fname = String(url).replace(/\?.*$/, '').replace(/^.*\//, '');
-        var body = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'solved', fname), 'utf8'));
+        var body = FXD.readData(ROOT, fname);
         return Promise.resolve({ ok: true, json: function () { return Promise.resolve(body); } });
       });
       app.go('home');
@@ -423,7 +425,7 @@ module.exports = {
         var i3 = ctx.est.items[0];
         app.estPick(i3.answer);
         var h3r = ui.html(ctx);
-        assert.ok(h3r.indexOf('GTO Wizard と1枚のボードで照合済みです（ハンドの種類ごとに比べて、はっきりした種類の向きは、すべて一致）。') >= 0 && h3r.indexOf('照合がまだ') < 0, '3ベット（フォールド判断）は1枚で照合済み');
+        assert.ok(h3r.indexOf('GTO Wizard と3枚のボードで照合済みです（ハンドの種類ごとに比べて、はっきりした種類の向きは、すべて一致）。') >= 0 && h3r.indexOf('照合がまだ') < 0, '3ベット（フォールド判断）は3枚で照合済み');
         assert.ok(h3r.indexOf('出どころ：ソルバーで解いた解（3ベットポット・' + n3 + ' 枚のうちの1枚）。混ざるハンドは出題していません。') >= 0);
         assert.ok(h3r.indexOf('3ベット 13bb') >= 0, '前提（その場面の note）');
         assert.ok(ui.flagEntry(i3).ref.indexOf('BTN が BB の 3ベットにコール｜') === 0, ui.flagEntry(i3).ref);
@@ -506,9 +508,9 @@ module.exports = {
         assert.ok(/data-kind="fold"\]\s*\{[^}]*--hm-stripe/.test(css), 'フォールドは地紋つき（色だけに頼らない）');
         var idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
         var sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-        assert.ok(idx.indexOf('js/solved.js?v=42') >= 0 && idx.indexOf('?v=31') < 0, 'index.html は v=39');
+        assert.ok(idx.indexOf('js/solved.js?v=43') >= 0 && idx.indexOf('?v=31') < 0, 'index.html は v=39');
         assert.ok(idx.indexOf('js/est.js?') < idx.indexOf('js/solved.js?') && idx.indexOf('js/solved.js?') < idx.indexOf('js/ui/memo.js?') && idx.indexOf('js/solved.js?') < idx.indexOf('js/ui/est.js?'), 'est の後・ui より前');
-        assert.ok(sw.indexOf("'./js/solved.js'") >= 0 && /var V = '42'/.test(sw));
+        assert.ok(sw.indexOf("'./js/solved.js'") >= 0 && /var V = '43'/.test(sw));
         assert.ok(idx.indexOf('rank.js') < 0 && sw.indexOf('rank.js') < 0, 'rank.js は外れている');
         assert.ok(!fs.existsSync(path.join(JS, 'rank.js')));
         var core = sw.slice(sw.indexOf('var CORE'), sw.indexOf('];', sw.indexOf('var CORE')));
@@ -532,13 +534,14 @@ module.exports = {
         var art = guide.ARTICLES.filter(function (a) { return a.id === 'fold'; })[0];
         assert.ok(art && art.group === 'howto' && art.title === 'フォールド判断：解いたボードで練習する');
         var body = art.body();
-        assert.ok(body.indexOf('シングルレイズドポットと 3ベットポットがあります。場面は最初の画面で選べます。') >= 0, '記事に場面の説明（フォールド判断）');
+        assert.ok(body.indexOf('場面は最初の画面で選べます。BTN 対 BB のシングルレイズドポットは、いつでも選べます。') >= 0, '記事に場面の説明（フォールド判断）');
+        assert.ok(body.indexOf('講座ノートを開けていると、BB vs UTG・HJ・CO・SB の場面と、3ベットポット（BTN が BB の 3ベットにコール）も選べます。') >= 0 && body.indexOf('3ベットポットは3枚のボード') >= 0, '3ベットポットは解錠した端末だけ・3枚で照合');
         assert.ok(body.indexOf('ソルバーで解いた解') >= 0 && body.indexOf('混ざるハンド') >= 0 && body.indexOf('交互') >= 0 && body.indexOf('前提') >= 0);
         assert.ok(body.indexOf(real.note.replace(/&/g, '&amp;')) >= 0, '記事に前提（データの note）');
         var artB = guide.ARTICLES.filter(function (a) { return a.id === 'bet'; })[0];
         assert.ok(artB && artB.group === 'howto' && artB.title === 'ベット判断：打つ側の席で練習する');
         var bodyB = artB.body();
-        assert.ok(bodyB.indexOf('シングルレイズドポットと 3ベットポットがあります。場面は最初の画面で選べます。') >= 0, '記事に場面の説明（ベット判断）');
+        assert.ok(bodyB.indexOf('場面は最初の画面で選べます。BTN 対 BB のシングルレイズドポットは、いつでも選べます。') >= 0 && bodyB.indexOf('シングルレイズドポットと 3ベットポットがあります') < 0, '記事に場面の説明（ベット判断）');
         assert.ok(bodyB.indexOf('ソルバーで解いた解') >= 0 && bodyB.indexOf('自分に勝っているものが少ない') >= 0 && bodyB.indexOf(real.note.replace(/&/g, '&amp;')) >= 0, '記事の中身');
         guide.ARTICLES.forEach(function (a) {
           var txt = a.body();

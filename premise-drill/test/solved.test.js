@@ -769,7 +769,11 @@ module.exports = {
 
       // ---- 実物のデータ ----
       var real = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'solved', 'bb_call_btn.json'), 'utf8'));
-      var idx = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'solved', 'index.json'), 'utf8'));
+      var pubIdx = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'solved', 'index.json'), 'utf8'));
+      assert.deepStrictEqual(Object.keys(pubIdx.sits), ['bb_call_btn'], '公開の索引は BTN vs BB だけ（3ベットポットは暗号化した側）');
+      // 3ベットポットは作り物の6枚（同梱の4状態レンジで解いた旧版）を足して、場面が2つあるときの動きを確かめる
+      var FXD = require('./solved-fixture');
+      var idx = FXD.readData(ROOT, 'index.json');
       assert.ok(idx.sits[SIT] && idx.sits[SIT].file === 'bb_call_btn.json');
       // 総数は索引＝各分割の合計（何枚・何分割でもよい）。旧形式のファイルは先頭の分割のコピー
       assert.ok(Array.isArray(idx.sits[SIT].chunks) && idx.sits[SIT].chunks.length >= 1);
@@ -809,7 +813,7 @@ module.exports = {
         var allChunk = { v: 2, boards: {} };
         var seenIp = {};
         ent.chunks.forEach(function (ch) {
-          var co = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'solved', ch.file), 'utf8'));
+          var co = FXD.readData(ROOT, ch.file);
           assert.strictEqual(Object.keys(co.boards).length, ch.boards, ch.file + ' のボード数');
           Object.keys(co.boards).forEach(function (b) {
             assert.ok(!seenIp[b], key + ' ' + b + ' が分割をまたいで重複していない');
@@ -919,7 +923,7 @@ module.exports = {
       // ---- loadAll：索引にある全場面を1つずつ ----
       S.setFetch(function (url) {
         var f = String(url).replace(/\?.*$/, '').replace(/^.*\//, '');
-        return Promise.resolve(okRes(JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'solved', f), 'utf8'))));
+        return Promise.resolve(okRes(FXD.readData(ROOT, f)));
       });
       return S.loadAll().then(function (ok) {
         assert.strictEqual(ok, true);

@@ -11,8 +11,10 @@
 //   loadEnc / unloadEnc      : 暗号化された場面（data/solved/index-x.json と <sit>.<k>.enc.json）。講座ノートの鍵で開く（PD.notes.decryptOther）。
 //                              鍵が無い・復号に失敗・追加レンジ（PD.rangesX）が未取り込みなら、その場面は存在しない扱い（sits() に出ない・count 0・例外も出さない）
 //   summary(rec) / summarize  : 記録（PD.est の pd_est_v1）と終了画面の集計
-// コンボの並び順（データ生成側と同じ）：PD.range.HAND_GRID を行→列の順に回し、重み > 0 のハンド（同梱レンジ bb_vs_btn_25）を
+// コンボの並び順（データ生成側と同じ）：PD.range.HAND_GRID を行→列の順に回し、重み > 0 のハンド（その場面のレンジ。PD.est.weightsFor）を
 //   PD.est.expand の順に並べる。ボードのカードと重なるコンボは飛ばす。
+// 3ベットポット（btn_call_3bet）は v43 から暗号化した側だけに置く。レンジは追加レンジ（PD.rangesX）がハンドごとの重みに置き換えたものを使うので、
+//   施錠中は場面ごと存在しない（同梱の4状態レンジとはコンボ数が合わない＝decode が null を返すので、古いデータが混ざっても出題されない）。
 var root = typeof window !== 'undefined' ? window : globalThis;
 var PD = root.PD = root.PD || {};
 
@@ -48,7 +50,7 @@ PD.solved = (function () {
   var ALL = 'all';
   /**
    * ベット判断（打つ側の出題）に出さない場面。GTO Wizard と照合したら、ベットかチェックかの向きが逆のハンドの種類が見つかった
-   * （bb_call_hj は3種類、btn_call_3bet は1種類。2026-11-30）。フォールド判断（受ける側）には今まで通り出る。
+   * （bb_call_hj は3種類、btn_call_3bet は1種類。2026-11-30。3ベットポットはレンジを直した解でも K72r・A72r で1種類ずつ逆。2026-12-02）。フォールド判断（受ける側）には今まで通り出る。
    * ipSits（場面選び・おまかせ）と makeIpItem／buildIpSession（明示の場面も）の両方で外す。
    */
   var BET_EXCLUDED_SITS = ['bb_call_hj', 'btn_call_3bet'];

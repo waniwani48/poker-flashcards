@@ -244,6 +244,57 @@ module.exports = {
       assert.strictEqual(memo.CARDS.length, cardsBase + 4);
       rx.unload();
 
+      // ---- weights／overrides：同梱の場面のレンジを、ハンドごとの重みに置き換える（作り物の重み） ----
+      var E = PD.est || require(path.join(APP, 'js', 'est.js'));
+      var sit3 = E.sitById('btn_call_3bet');
+      var srcBefore = sit3.source;
+      var wBefore = E.weightsFor('btn_call_3bet');
+      assert.ok(wBefore.AJs === 1 && !wBefore['72o'], '置き換え前は同梱の4状態');
+      var ov = makeSrc();
+      ov.weights = { tx_w: { updatedAt: '2026-12-01', source: 't', w: { AA: 0.25, '72o': 1, KQs: 0.03 } } };
+      ov.overrides = [{ id: 'btn_call_3bet', source: { kind: 'hands', key: 'tx_w' }, check: { pct: (0.25 * 6 + 12 + 0.03 * 4) / 1326 * 100, tol: 0.01 } }];
+      assert.doesNotThrow(function () { rangesB.validate(ov); });
+      PD.rangesEnc = rangesB.build(ov, 'open-sesame', notesEnc);
+      assert.strictEqual(await rx.restore(), true);
+      assert.strictEqual(E.sitById('btn_call_3bet'), sit3, '場面の入れ物は同じ（id・表示名・記録はそのまま）');
+      assert.deepStrictEqual(sit3.source, { kind: 'hands', key: 'tx_w' });
+      assert.strictEqual(sit3.exact, true);
+      assert.ok(!sit3.extra, '同梱の場面のまま');
+      var wAfter = E.weightsFor('btn_call_3bet');
+      assert.strictEqual(wAfter.AA, 0.25);
+      assert.strictEqual(wAfter['72o'], 1);
+      assert.strictEqual(wAfter.KQs, 0.03);
+      assert.strictEqual(wAfter.AJs, 0, '重みに無いハンドは 0');
+      assert.strictEqual(Object.keys(wAfter).length, 169);
+      assert.ok(Math.abs(E.weightedCombos('btn_call_3bet') - (0.25 * 6 + 12 + 0.03 * 4)) < 1e-9, '重み付きコンボ数');
+      assert.strictEqual(await rx.restore(), true, '2回目も同じ');
+      rx.unload();
+      assert.strictEqual(sit3.source, srcBefore, '施錠で元のレンジに戻る');
+      assert.strictEqual(sit3.exact, undefined);
+      assert.strictEqual(PD.rangeData.tx_w, undefined, '足した重みは消える');
+      assert.deepStrictEqual(E.weightsFor('btn_call_3bet'), wBefore);
+      // 不正な形は取り込まない（重みが範囲外／weights に無い key）・ビルドの検査でも止まる
+      var ovBad1 = makeSrc(); ovBad1.weights = { tx_w: { w: { AA: 1.5 } } }; ovBad1.overrides = [{ id: 'btn_call_3bet', source: { kind: 'hands', key: 'tx_w' }, check: { pct: 1, tol: 5 } }];
+      assert.throws(function () { rangesB.validate(ovBad1); });
+      PD.rangesEnc = notesB.encrypt(ovBad1, 'open-sesame', { iter: notesEnc.iter, salt: notesEnc.salt });
+      assert.strictEqual(await rx.restore(), false);
+      assert.strictEqual(sit3.source, srcBefore);
+      var ovBad2 = makeSrc(); ovBad2.overrides = [{ id: 'btn_call_3bet', source: { kind: 'hands', key: 'nope' }, check: { pct: 1, tol: 5 } }];
+      assert.throws(function () { rangesB.validate(ovBad2); });
+      PD.rangesEnc = notesB.encrypt(ovBad2, 'open-sesame', { iter: notesEnc.iter, salt: notesEnc.salt });
+      assert.strictEqual(await rx.restore(), false);
+      var ovBad3 = JSON.parse(JSON.stringify(ov)); ovBad3.overrides[0].check = { pct: 50, tol: 0.5 };
+      assert.throws(function () { rangesB.validate(ovBad3); }, /check と合いません/, '重みの合計が check と合わなければビルドで止まる');
+      var ovBad4 = JSON.parse(JSON.stringify(ov)); ovBad4.weights.tx_w.w.XYZ = 1;
+      assert.throws(function () { rangesB.validate(ovBad4); });
+      // 登録簿に無い id の置き換えは何もしない（追加の場面は置き換えない）
+      var ov2 = JSON.parse(JSON.stringify(ov)); ov2.overrides[0].id = 'tx_call';
+      PD.rangesEnc = rangesB.build(ov2, 'open-sesame', notesEnc);
+      assert.strictEqual(await rx.restore(), true);
+      assert.strictEqual(E.sitById('tx_call').source.kind, 'grid', '追加の場面は置き換えない');
+      assert.strictEqual(sit3.source, srcBefore);
+      rx.unload();
+
       // 古い形（nodes／handGroups が無い）でも動く。復号できても場面が不正なら何も足さない
       PD.rangesEnc = enc;
       assert.strictEqual(await rx.restore(), true, '古いバンドルでも true');

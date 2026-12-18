@@ -95,6 +95,38 @@ function validate(src) {
     seen[s.id] = true;
   });
   validateNodes(src);
+  validateOverrides(src);
+}
+
+/** weights／overrides（どちらも任意）の検査。overrides の check は 1326 コンボに対する % */
+function validateOverrides(src) {
+  if (src.weights !== undefined) {
+    if (!src.weights || typeof src.weights !== 'object' || Array.isArray(src.weights)) throw new Error('weights の形が違います');
+    Object.keys(src.weights).forEach(function (k) {
+      if (src.grids[k]) throw new Error('weights と grids で key が重複：' + k);
+      var w = src.weights[k] && src.weights[k].w;
+      if (!w || typeof w !== 'object' || !Object.keys(w).length) throw new Error('weights の中身がありません：' + k);
+      Object.keys(w).forEach(function (h) {
+        if (!Object.prototype.hasOwnProperty.call(HAND_IDX, h)) throw new Error('ハンド名が違います：' + k);
+        if (typeof w[h] !== 'number' || !(w[h] > 0) || w[h] > 1) throw new Error('重みは 0 より大きく 1 以下：' + k);
+      });
+    });
+  }
+  if (src.overrides !== undefined) {
+    if (!Array.isArray(src.overrides)) throw new Error('overrides が配列ではありません');
+    var seen = {};
+    src.overrides.forEach(function (o) {
+      if (!o || !o.id || !o.source || o.source.kind !== 'hands' || !src.weights || !src.weights[o.source.key]) throw new Error('overrides の形が違います（weights に無い key 等）');
+      if (seen[o.id]) throw new Error('overrides の id が重複：' + o.id);
+      seen[o.id] = true;
+      var ck = o.check;
+      if (!ck || typeof ck.pct !== 'number' || typeof ck.tol !== 'number') throw new Error('overrides の check がありません：' + o.id);
+      var w = src.weights[o.source.key].w, c = 0;
+      Object.keys(w).forEach(function (h) { c += w[h] * HAND_IDX[h].n; });
+      var pct = c / 1326 * 100;
+      if (Math.abs(pct - ck.pct) > ck.tol) throw new Error('重みの合計が check と合いません：' + o.id + ' 計算 ' + pct.toFixed(1) + ' / check ' + ck.pct + '（許容 ' + ck.tol + '）');
+    });
+  }
 }
 
 /** src → 暗号化。notesEnc の salt・iter を使う。opts.iter はテスト用 */

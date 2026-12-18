@@ -13,7 +13,7 @@ var rangesB = require(path.join(APP, 'tools', 'build-ranges.js'));
 
 var KEY = 'pd_notes_key_v1';
 var FAST = { iter: 2000 };
-var PRIVATE_SITS = ['bb_call_utg', 'bb_call_hj', 'bb_call_co', 'bb_call_sb'];
+var PRIVATE_SITS = ['bb_call_utg', 'bb_call_hj', 'bb_call_co', 'bb_call_sb', 'btn_call_3bet'];
 
 function makeStub() {
   var data = {};
@@ -37,7 +37,7 @@ module.exports = {
     var encFiles = files.filter(function (f) { return /\.enc\.json$/.test(f); });
     files.forEach(function (f) {
       PRIVATE_SITS.forEach(function (id) {
-        if (f.indexOf(id) === 0) assert.ok(/^[a-z_]+\.\d+\.enc\.json$/.test(f), '非公開の場面のファイルは暗号化の分割だけ：' + f);
+        if (f.indexOf(id) === 0) assert.ok(/^[a-z0-9_]+\.\d+\.enc\.json$/.test(f), '非公開の場面のファイルは暗号化の分割だけ：' + f);
       });
     });
     files.filter(function (f) { return /\.json$/.test(f) && !/\.enc\.json$/.test(f) && f !== 'index.json' && f !== 'index-x.json'; }).forEach(function (f) {
@@ -64,7 +64,7 @@ module.exports = {
       });
     }
     // 配布するコード側に、非公開レンジの出どころ（グリッドの名前）を平文で置かない
-    ['bb_vs_utg_20', 'bb_vs_hj_20', 'bb_vs_co_23', 'bb_vs_sb_30'].forEach(function (k) {
+    ['bb_vs_utg_20', 'bb_vs_hj_20', 'bb_vs_co_23', 'bb_vs_sb_30', 'x3bp_btn_call', 'x3bp_bb_3bet'].forEach(function (k) {
       ['js/range-data.js', 'js/solved.js', 'js/ui/est.js', 'js/app.js'].forEach(function (f) {
         assert.ok(fs.readFileSync(path.join(APP, f), 'utf8').indexOf(k) < 0, f + ' に ' + k + ' が無い');
       });
