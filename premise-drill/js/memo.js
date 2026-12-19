@@ -155,7 +155,7 @@ PD.memo = (function (cardsDep, wizardDep) {
         var sitId = PICK_SIT_IDS[si];
         out.push({
           id: 'pick_' + b.id + '_' + sitId, deck: 'pick', kind: 'pick', grp: bi + 1,
-          sit: sit, q: b.q, opts: b.optsBySit[si].slice(), a: b.vals[si], note: PICK_SIT_NOTES[si],
+          sitId: sitId, sit: sit, q: b.q, opts: b.optsBySit[si].slice(), a: b.vals[si], note: PICK_SIT_NOTES[si],
           map: { node: PICK_SIT_MAPS[si].node, action: PICK_SIT_MAPS[si].action, bucket: b.id }
         });
       });
@@ -164,7 +164,7 @@ PD.memo = (function (cardsDep, wizardDep) {
       g.rows.forEach(function (r) {
         out.push({
           id: 'pick_' + r[0], deck: 'pick', kind: 'pick', grp: g.grp,
-          sit: PICK_SITS[0], q: r[1], opts: (r[3] || g.opts).slice(), a: r[2], note: r[4] || g.note
+          sitId: PICK_SIT_IDS[0], sit: PICK_SITS[0], q: r[1], opts: (r[3] || g.opts).slice(), a: r[2], note: r[4] || g.note
         });
       });
     });

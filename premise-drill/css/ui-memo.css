@@ -67,6 +67,10 @@
   color: var(--settle);
 }
 
+.pd-memo-verdict.pd-stamp {
+  display: inline-block;
+}
+
 .pd-memo-verdict[data-ok="0"] {
   color: var(--umber);
 }
@@ -220,6 +224,11 @@
   margin: 0 0 var(--gap-1);
 }
 
+.pd-memo-sit .pd-seats,
+.pd-memo-sit .pd-prem {
+  flex: 0 0 100%;
+}
+
 .pd-memo-sit-chip {
   display: inline-block;
   padding: 4px 12px;
@@ -233,35 +242,27 @@
 
 /* 並べ方（2×2）は app.css の .pd-q-opts。ここは1つ1つの見た目 */
 .pd-memo-opt {
-  position: relative;
   min-height: 64px;
   padding: 0 4px;
-  border: 2px solid var(--line-strong);
-  border-radius: var(--r);
-  background: var(--surface-2);
-  color: var(--ink);
   font-size: 30px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
 
-.pd-memo-opt:active:not(:disabled) {
-  background: var(--surface-3);
-}
-
 .pd-memo-opt:disabled {
   cursor: default;
+  transform: none;
 }
 
 .pd-memo-opt[data-state="correct"] {
-  border-color: var(--settle);
+  border: 2px solid var(--settle);
   background: var(--lamp-tint);
   color: var(--settle);
 }
 
 .pd-memo-opt[data-state="wrong"] {
-  border-color: var(--umber);
+  border: 2px solid var(--umber);
   background: var(--umber-tint);
   color: var(--umber);
 }

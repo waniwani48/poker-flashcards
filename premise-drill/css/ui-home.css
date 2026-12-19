@@ -7,50 +7,89 @@
   gap: var(--gap-2);
 }
 
-/* ---------- 今日の出題 ---------- */
+/* ---------- 今日の出題（ミントの大きなキー） ---------- */
 .pd-home-start-wrap {
-  padding-top: var(--gap-1);
+  padding: var(--gap-1) 0 6px;
 }
 
 .pd-home-start {
+  display: block;
   width: 100%;
-  min-height: 88px;
-  justify-content: space-between;
-  padding: 12px 20px;
-  font-family: var(--font-display);
-  letter-spacing: 0.01em;
+  min-height: 132px;
+  padding: 18px 18px 20px;
+  overflow: hidden;
+  font: inherit;
   text-align: left;
-  box-shadow: 0 10px 28px rgba(170, 251, 178, 0.18);
 }
 
 .pd-home-start-text {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
+  max-width: 68%;
+}
+
+.pd-home-start-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.7;
 }
 
 .pd-home-start-label {
-  font-size: 22px;
+  font-family: var(--font-display);
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.25;
 }
 
 .pd-home-start-note {
-  font-family: var(--font-body);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
-.pd-home-start-arrow {
-  font-size: 20px;
-  opacity: 0.8;
+.pd-home-fan {
+  position: absolute;
+  right: 14px;
+  bottom: -14px;
+  display: flex;
 }
+
+.pd-home-fan-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  width: 44px;
+  height: 62px;
+  margin-left: -16px;
+  padding-top: 5px;
+  border-radius: 6px;
+  background: #fafafa;
+  color: #121212;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+
+.pd-home-fan-card i {
+  font-style: normal;
+  font-size: 16px;
+  margin-top: 2px;
+}
+
+.pd-home-fan-red { color: var(--suit-h); }
+.pd-home-fan-card:nth-child(1) { transform: rotate(-14deg) translateY(6px); }
+.pd-home-fan-card:nth-child(3) { transform: rotate(14deg) translateY(6px); }
 
 /* ---------- 格子の縮小版（タップで Map） ---------- */
 .pd-home-grid {
   display: block;
+  margin-bottom: 5px;
   color: inherit;
   text-decoration: none;
-  transition: border-color var(--dur);
 }
 
 .pd-home-grid:hover,
@@ -82,57 +121,57 @@
 }
 
 
-@media (prefers-reduced-motion: reduce) {
-  .pd-home-grid,
-  .pd-home-start {
-    transition: none;
-  }
-}
 
 /* 再開カード（未保存の封印票／入力途中の票） */
-.pd-home-resume { display: flex; flex-direction: column; gap: var(--gap-1); border: 1px solid var(--lamp); }
+.pd-home-resume { display: flex; flex-direction: column; gap: var(--gap-1); border: 1px solid var(--lamp); border-radius: var(--r-lg); }
 
 /* 間隔は .pd-home の flex gap で持つ（app.css の隣接マージンを打ち消す） */
 .pd-home > .pd-card + .pd-card { margin-top: 0; }
-.pd-home-nudge { display: flex; flex-direction: column; gap: var(--gap-1); border: 1px solid var(--truth); }
+.pd-home-nudge { display: flex; flex-direction: column; gap: var(--gap-1); border: 1px solid var(--truth); border-radius: var(--r-lg); }
 .pd-home-nudge .pd-btn { align-self: flex-start; }
 .pd-home-resume-title { margin: 0; font-weight: 700; color: var(--ink); }
 .pd-home-resume .pd-btn { align-self: flex-start; }
 
-/* ---------- 今日のメニュー（3行。行全体が押せる） ---------- */
+/* ---------- 今日のメニュー（2列のキー。奇数なら最後は全幅） ---------- */
 .pd-home-menu-title {
-  margin: 0 0 4px;
+  margin: 0 0 var(--gap-1);
   font-weight: 500;
 }
 
 .pd-home-menu-rows {
   list-style: none;
   margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--line);
+  padding: 0 0 5px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 10px;
 }
 
 .pd-home-menu-rows li {
-  border-bottom: 1px solid var(--line);
+  display: flex;
+  min-width: 0;
+}
+
+.pd-home-menu-rows li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
 .pd-home-menu-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--gap-2);
+  position: relative;
+  display: block;
   width: 100%;
-  min-height: 64px;
-  padding: 8px 2px;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  text-align: left;
+  min-height: 92px;
+  padding: 12px 12px 14px;
   font: inherit;
+  text-align: left;
 }
 
-.pd-home-menu-row:active {
-  background: var(--surface);
+.pd-home-menu-rows li:last-child:nth-child(odd) .pd-home-menu-row {
+  min-height: 64px;
+}
+
+.pd-home-menu-row[data-now="1"] {
+  border-color: var(--lamp-deep);
 }
 
 .pd-home-row-main {
@@ -143,23 +182,51 @@
 }
 
 .pd-home-row-title {
-  font-weight: 600;
+  padding-right: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
 }
 
 .pd-home-row-sub {
+  font-size: 12px;
   line-height: 1.4;
+  color: var(--mute);
+}
+
+/* 2列のタイルは、残りの数を右下に置く（題名を1行で読めるようにするため）。横いっぱいの最後の1枚だけ右上 */
+.pd-home-menu-row {
+  padding-bottom: 32px;
+}
+
+.pd-home-menu-rows li:last-child:nth-child(odd) .pd-home-menu-row {
+  padding-bottom: 14px;
+}
+
+.pd-home-menu-rows li:last-child:nth-child(odd) .pd-home-row-title {
+  padding-right: 2.6em;
+}
+
+.pd-home-menu-rows li:last-child:nth-child(odd) .pd-home-menu-state {
+  top: 10px;
+  bottom: auto;
 }
 
 .pd-home-menu-state {
-  flex: none;
+  position: absolute;
+  bottom: 9px;
+  right: 12px;
   color: var(--mute);
-  font-size: 14px;
+  font-size: 12px;
 }
 
 .pd-home-menu-done {
-  color: var(--settle);
-  font-size: 18px;
+  padding: 0 6px;
+  border: 1.5px solid var(--lamp-deep);
+  border-radius: 6px;
+  color: var(--lamp);
   font-weight: 700;
+  transform: rotate(-8deg);
 }
 
 /* ---------- 見積もりの地図の要約（区分6つの正答率を横棒で）。見積もりの記録があるときだけ ---------- */
@@ -206,4 +273,11 @@
 
 .pd-home-ebar[data-level="empty"] .pd-home-ebar-val {
   color: var(--mute);
+}
+
+/* タイルの中身は上にそろえる（ボタンは既定で縦の中央に寄るため、題名の高さが隣とずれる） */
+.pd-home-menu-row {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
 }

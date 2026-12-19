@@ -7,7 +7,7 @@
 //   cellView(decoded, size, heroHand) : 13×13 のレンジ表の各マス { hand, kind, part, target }
 //   decodeIp / ipCellView / makeIpItem / buildIpSession / ipSummary : 打つ側（ベット判断）。J＝判断／Q＝チェックの量／R＝区分のベット率／H＝降ろせるハンドの中身
 //   load / loadMore / count / loadedCount : 分割ファイル（chunks）を1つずつ足していく
-//   makeItem / buildSession   : 出題。D＝判断（フォールドか続けるか）／N＝全体のフォールド量／P＝区分ごとのフォールド割合
+//   makeItem / buildSession   : 出題。D＝判断（フォールド・コール・レイズ。a が無い古いデータは フォールドか続けるか）／N＝全体のフォールド量／P＝区分ごとのフォールド割合
 //   loadEnc / unloadEnc      : 暗号化された場面（data/solved/index-x.json と <sit>.<k>.enc.json）。講座ノートの鍵で開く（PD.notes.decryptOther）。
 //                              鍵が無い・復号に失敗・追加レンジ（PD.rangesX）が未取り込みなら、その場面は存在しない扱い（sits() に出ない・count 0・例外も出さない）
 //   summary(rec) / summarize  : 記録（PD.est の pd_est_v1）と終了画面の集計
@@ -383,6 +383,10 @@ PD.solved = (function () {
       if (!ent || typeof ent.s !== 'string' || ent.s.length !== combos.length) return null;
       if (!/^[FfkK]+$/.test(ent.s)) return null;
       for (var j = 0; j < combos.length; j++) combos[j].st[ent.size] = ent.s.charAt(j);
+      // a（C＝ほぼコール／R＝ほぼレイズ／-＝それ以外）は無くても、壊れていても無視する（古いデータ）
+      if (typeof ent.a === 'string' && ent.a.length === combos.length && /^[CR-]+$/.test(ent.a)) {
+        for (var m = 0; m < combos.length; m++) { (combos[m].act || (combos[m].act = {}))[ent.size] = ent.a.charAt(m); }
+      }
     }
     return { board: board, info: info, combos: combos };
   }
@@ -513,7 +517,57 @@ PD.solved = (function () {
     };
   }
 
+  /** 配分の目標（フォールド45%／コール40%／レイズ15%）。そのボードに無い種類は、残りの種類で割り直す */
+  var D_SHARE = { fold: 0.45, call: 0.40, raise: 0.15 };
+  var D_ORDER = ['fold', 'call', 'raise'];
+
+  /** コンボごとに a があるサイズか（a が無い古いデータは false） */
+  function hasAct(decoded, size) {
+    return decoded.combos.length > 0 && decoded.combos.every(function (cb) { return !!(cb.act && cb.act[size]); });
+  }
+
+  /** a があるボード：フォールド（F）／コール（K＋C）／レイズ（K＋R）がはっきりしたコンボだけから、3択で出す。K＋- は出さない */
+  function drawD3(sit, decoded, size, r) {
+    var combos = decoded.combos;
+    var pools = { fold: [], call: [], raise: [] };
+    combos.forEach(function (cb) {
+      var c = cb.st[size];
+      var a = cb.act[size];
+      if (c === 'F') pools.fold.push(cb);
+      else if (c === 'K' && a === 'C') pools.call.push(cb);
+      else if (c === 'K' && a === 'R') pools.raise.push(cb);
+    });
+    var avail = D_ORDER.filter(function (k) { return pools[k].length > 0; });
+    if (!avail.length) return null;
+    var total = 0;
+    avail.forEach(function (k) { total += D_SHARE[k]; });
+    var x = rnd(r)() * total;
+    var side = avail[avail.length - 1];
+    for (var i = 0; i < avail.length; i++) {
+      if (x < D_SHARE[avail[i]]) { side = avail[i]; break; }
+      x -= D_SHARE[avail[i]];
+    }
+    var list = pools[side];
+    if (side !== 'fold') {
+      var pp = list.filter(function (cb) { return cb.cat === 'pairPlus'; });
+      var np = list.filter(function (cb) { return cb.cat !== 'pairPlus'; });
+      var usePair = rnd(r)() < PAIR_SHARE;
+      var first = usePair ? pp : np;
+      list = first.length ? first : (usePair ? np : pp);
+    }
+    var cb = pickOne(list, r);
+    var item = baseItem('D', sit, decoded, size, r);
+    item.hero = { cards: cb.cards, hand: cb.hand, cat: cb.cat };
+    item.opts = ['fold', 'call', 'raise'];
+    item.answer = side;
+    item.cat = cb.cat;
+    item.q = '相手が ' + size + '% ベット。このハンドは？';
+    item.display = displayOf(decoded.board, cb.cards, r);
+    return item;
+  }
+
   function drawD(sit, decoded, size, r) {
+    if (hasAct(decoded, size)) return drawD3(sit, decoded, size, r);
     var combos = decoded.combos;
     var wantFold = rnd(r)() < 0.5;
     function pool(code, pairOnly) {

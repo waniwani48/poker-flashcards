@@ -108,6 +108,20 @@ module.exports = {
         var colored = cells.filter(function (c) { return c.kind !== 'none'; }).length;
         assert.ok(cells.length === 169 && colored > 0 && colored <= inRange, b + ' のレンジ表');
       });
+      // a（コール／レイズの区別）があれば、長さがコンボ数と同じで、D は3択。無ければ2択（再生成の前後どちらでも通る）
+      S.boardIds(SIT).forEach(function (b) {
+        var dd = S.decode(SIT, b);
+        [33, 75].forEach(function (size) {
+          var withA = dd.combos.filter(function (c) { return c.act && c.act[size]; }).length;
+          assert.ok(withA === 0 || withA === dd.combos.length, b + ' ' + size + '：a は全コンボにあるか、全く無いか');
+        });
+      });
+      for (var q = 0; q < 40; q++) {
+        var dq = S.makeItem({ type: 'D', sit: SIT }, function () { return Math.random(); });
+        if (!dq) continue;
+        var hasA = S.decode(SIT, dq.board).combos.every(function (c) { return c.act && c.act[dq.size]; });
+        assert.deepStrictEqual(dq.opts, hasA ? ['fold', 'call', 'raise'] : ['fold', 'keep'], 'D の選択肢は a の有無に従う');
+      }
       var items = S.buildSession({ sit: SIT, rng: function () { return 0.37; } });
       assert.strictEqual(items.length, 10);
       assert.ok(items.every(function (x) { return x.sit === SIT; }));

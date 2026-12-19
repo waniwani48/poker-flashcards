@@ -122,8 +122,69 @@ PD.util = (function () {
     );
   }
 
+  /**
+   * 場面ごとの前提（プリフロップの流れ・席・ポットの種類）。問題を出す画面は、答える前にこれを必ず見せる。
+   *   me＝その場面で自分が座る席（レンジの持ち主）／op＝相手の席／pre＝プリフロップのアクションを順に
+   * サイズは同梱レンジの出どころ（100bb・6max・NL50）と同じ。場面の id は PD.rangeData.situations、解いたデータの場面、暗記のタップ式（call／bet3c／call3c／call4c）。
+   */
+  var STACK = '100bb・NL50';
+  var SRP = 'シングルレイズドポット';
+  var P3 = '3ベットポット';
+  var P4 = '4ベットポット';
+  function srp(opener, size) { return [opener + ' ' + size + 'bb オープン', 'BB コール']; }
+  var PRE_3BET = ['BTN 2.5bb オープン', 'BB 13bb に 3ベット'];
+  var PREMISE = {
+    bb_call_btn: { me: 'BB', op: 'BTN', pot: SRP, pre: srp('BTN', '2.5') },
+    bb_call_utg: { me: 'BB', op: 'UTG', pot: SRP, pre: srp('UTG', '2') },
+    bb_call_hj: { me: 'BB', op: 'HJ', pot: SRP, pre: srp('HJ', '2') },
+    bb_call_co: { me: 'BB', op: 'CO', pot: SRP, pre: srp('CO', '2.3') },
+    bb_call_sb: { me: 'BB', op: 'SB', pot: SRP, pre: srp('SB', '3') },
+    btn_open: { me: 'BTN', op: 'BB', pot: SRP, pre: srp('BTN', '2.5') },
+    utg_open: { me: 'UTG', op: 'BB', pot: SRP, pre: srp('UTG', '2') },
+    hj_open: { me: 'HJ', op: 'BB', pot: SRP, pre: srp('HJ', '2') },
+    co_open: { me: 'CO', op: 'BB', pot: SRP, pre: srp('CO', '2.3') },
+    sb_open: { me: 'SB', op: 'BB', pot: SRP, pre: srp('SB', '3') },
+    bb_3bet_btn: { me: 'BB', op: 'BTN', pot: P3, pre: PRE_3BET.concat(['BTN コール']) },
+    btn_call_3bet: { me: 'BTN', op: 'BB', pot: P3, pre: PRE_3BET.concat(['BTN コール']) },
+    bb_3bet: { me: 'BB', op: 'BTN', pot: P3, pre: PRE_3BET.slice() },
+    bb_call_4bet: { me: 'BB', op: 'BTN', pot: P4, pre: PRE_3BET.concat(['BTN 27bb に 4ベット', 'BB コール']) }
+  };
+  var PREMISE_ALIAS = { call: 'bb_call_btn', bet3c: 'bb_3bet', call3c: 'btn_call_3bet', call4c: 'bb_call_4bet' };
+
+  /** premise(sitId) -> { me, op, pot, pre:[...], stack } | null（知らない場面） */
+  function premise(sitId) {
+    var p = PREMISE[PREMISE_ALIAS[sitId] || sitId];
+    return p ? { me: p.me, op: p.op, pot: p.pot, pre: p.pre.slice(), stack: STACK } : null;
+  }
+
+  /**
+   * 前提の行（小さな札の並び）。ポットの種類 → プリフロップの流れ → スタックとレーキ の順。
+   *   opts.pot＝ポットの種類の上書き（解いたデータの potName）。false なら出さない（ボードのない問題）。知らない場面は空文字。
+   */
+  function premHtml(sitId, opts) {
+    var p = premise(sitId);
+    if (!p) return '';
+    opts = opts || {};
+    var pot = opts.pot === false ? '' : (opts.pot || p.pot);
+    var items = (pot ? ['<li class="pd-prem-pot">' + esc(pot) + '</li>'] : [])
+      .concat(p.pre.map(function (t) { return '<li>' + esc(t) + '</li>'; }))
+      .concat(['<li>' + esc(p.stack) + '</li>']);
+    return '<ul class="pd-prem" aria-label="前提">' + items.join('') + '</ul>';
+  }
+
+  /** 席の札。role＝'me'（自分）|'op'（相手）。BTN にはディーラーボタンの印を付ける */
+  function seatHtml(role, seat) {
+    var me = role === 'me';
+    return '<span class="pd-seat pd-seat-' + (me ? 'me' : 'op') + '">' +
+      (seat === 'BTN' ? '<i class="pd-seat-d" aria-hidden="true">D</i>' : '') +
+      '<small>' + (me ? '自分' : '相手') + '</small><b>' + esc(seat) + '</b></span>';
+  }
+
   return {
     esc: esc,
+    premise: premise,
+    premHtml: premHtml,
+    seatHtml: seatHtml,
     quizTop: quizTop,
     id: id,
     today: today,

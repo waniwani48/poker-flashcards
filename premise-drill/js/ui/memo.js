@@ -242,7 +242,7 @@ PD.ui.memo = (function () {
     if (res) {
       out += '<div class="pd-memo-expect"><p class="pd-small pd-mute">レンジ表の答え：</p>' +
         '<p class="pd-mono pd-memo-expect-hands">' + esc((res.expect || []).join('・') || '—') + '</p></div>';
-      out += '<p class="pd-memo-verdict" data-ok="' + (res.ok ? '1' : '0') + '">' + (res.ok ? '○ 正解' : '× 不正解') + '</p>';
+      out += '<p class="pd-memo-verdict pd-stamp" data-ok="' + (res.ok ? '1' : '0') + '">' + (res.ok ? '○ 正解' : '× 不正解') + '</p>';
     } else {
       var ref = pfReference(cardId);
       if (ref) {
@@ -365,7 +365,7 @@ PD.ui.memo = (function () {
     var out = '<p class="pd-memo-yourinput">本人の入力：<span class="pd-mono">' + (esc(raw) || '（未記入）') + '</span></p>';
     if (res) {
       out += '<p class="pd-memo-expect-line">暗記値：<span class="pd-mono">' + esc(res.expect.join('／')) + '</span></p>';
-      out += '<p class="pd-memo-verdict" data-ok="' + (res.ok ? '1' : '0') + '">' + (res.ok ? '○ 正解' : '× 不正解') + '</p>';
+      out += '<p class="pd-memo-verdict pd-stamp" data-ok="' + (res.ok ? '1' : '0') + '">' + (res.ok ? '○ 正解' : '× 不正解') + '</p>';
     }
     var api = memoApi();
     var note = (api && typeof api.anchorNote === 'function') ? api.anchorNote(cardId) : '';
@@ -492,13 +492,29 @@ PD.ui.memo = (function () {
     return '<div class="pd-hm">' + out + '</div>';
   }
 
+  /** 自分と相手の席の札（前提が分かる場面だけ） */
+  function pickSeatsHtml(card) {
+    var u = PD.util;
+    var p = card && card.sitId && u && typeof u.premise === 'function' ? u.premise(card.sitId) : null;
+    if (!p || typeof u.seatHtml !== 'function') return '';
+    return '<div class="pd-seats">' + u.seatHtml('me', p.me) + u.seatHtml('op', p.op) + '</div>';
+  }
+
+  /** プリフロップの前提（ボードのない問いなのでポットの種類は出さない） */
+  function pickPremHtml(card) {
+    var u = PD.util;
+    return card && card.sitId && u && typeof u.premHtml === 'function' ? u.premHtml(card.sitId, { pot: false }) : '';
+  }
+
   /** 中（問い・答え合わせ）。選択肢は下の固定部分（pickDock）にある */
   function pickHtml(m, item, revealed) {
     var card = (item && item.card) || {};
     var res = revealed ? pickRes(m) : null;
     var out = (
-      '<p class="pd-memo-sit"><span class="pd-memo-sit-chip">' + esc(card.sit) + '</span>' +
-        (item && item.retry ? '<span class="pd-memo-retry pd-small pd-mute">もう一度</span>' : '') + '</p>' +
+      '<div class="pd-memo-sit">' + pickSeatsHtml(card) +
+        '<span class="pd-memo-sit-chip">' + esc(card.sit) + '</span>' +
+        (item && item.retry ? '<span class="pd-memo-retry pd-small pd-mute">もう一度</span>' : '') +
+        pickPremHtml(card) + '</div>' +
       '<h2 class="pd-memo-question">' + esc(card.q) + '</h2>'
     );
     if (res) {
@@ -507,7 +523,7 @@ PD.ui.memo = (function () {
           ? '<p class="pd-memo-expect-line">答え：<span>' + esc(card.a) + '</span></p>'
           : '<p class="pd-memo-expect-line">答え：<span class="pd-mono">' + esc(card.a) + '%</span></p>';
       } else {
-        out += '<p class="pd-memo-verdict" data-ok="' + (res.ok ? '1' : '0') + '">' + (res.ok ? '○ 正解' : '× 不正解') + '</p>';
+        out += '<p class="pd-memo-verdict pd-stamp" data-ok="' + (res.ok ? '1' : '0') + '">' + (res.ok ? '○ 正解' : '× 不正解') + '</p>';
       }
       if (card.map) out += mapHtml(card);
       else if (card.hand) out += handViewHtml(card);
@@ -560,7 +576,7 @@ PD.ui.memo = (function () {
         else if (!res.unknown && v === res.pick) { state = 'wrong'; mark = '<span class="pd-memo-opt-mark" aria-hidden="true">×</span>'; }
       }
       return (
-        '<button type="button" class="pd-memo-opt ' + (isText ? 'pd-memo-opt-text' : 'pd-mono') + '" data-act="opt" data-v="' + esc(v) + '"' +
+        '<button type="button" class="pd-memo-opt pd-keycap ' + (isText ? 'pd-memo-opt-text' : 'pd-mono') + '" data-act="opt" data-v="' + esc(v) + '"' +
           (state ? ' data-state="' + state + '"' : '') + (revealed ? ' disabled' : '') + '>' +
           esc(v) + mark +
         '</button>'

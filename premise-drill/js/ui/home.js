@@ -78,31 +78,41 @@ PD.ui.home = (function () {
 
   // ---- 区画 ----
 
+  var FAN = [['A', '♠', 0], ['K', '♠', 0], ['Q', '♥', 1]];
+
+  function fanHtml() {
+    return '<span class="pd-home-fan" aria-hidden="true">' + FAN.map(function (c) {
+      return '<span class="pd-home-fan-card' + (c[2] ? ' pd-home-fan-red' : '') + '">' + c[0] + '<i>' + c[1] + '</i></span>';
+    }).join('') + '</span>';
+  }
+
   function primaryHtml(plan) {
     var p = primaryInfo(plan);
+    var all = p.kind === 'more';
     return (
       '<section class="pd-home-start-wrap">' +
-        '<button type="button" class="pd-btn pd-btn-primary pd-home-start" data-act="' + p.act + '" data-kind="' + p.kind + '">' +
+        '<button type="button" class="pd-keycap pd-keycap-lamp pd-home-start" data-act="' + p.act + '" data-kind="' + p.kind + '">' +
           '<span class="pd-home-start-text">' +
+            '<span class="pd-home-start-kicker">' + (all ? '今日の分は終わりました' : '次はこれ') + '</span>' +
             '<span class="pd-home-start-label">' + esc(p.label) + '</span>' +
             '<span class="pd-home-start-note">' + esc(p.note) + '</span>' +
           '</span>' +
-          '<span class="pd-home-start-arrow" aria-hidden="true">→</span>' +
+          fanHtml() +
         '</button>' +
       '</section>'
     );
   }
 
-  function menuRow(act, name, sub, done, count) {
+  function menuRow(act, name, sub, done, count, now) {
     var state = done
-      ? '<span class="pd-home-menu-state pd-home-menu-done" aria-label="完了">✓</span>'
+      ? '<span class="pd-home-menu-state pd-home-menu-done" aria-label="完了">済</span>'
       : '<span class="pd-home-menu-state pd-mono">' + esc(count) + '</span>';
     return (
       '<li>' +
-        '<button type="button" class="pd-home-menu-row" data-act="' + act + '" data-done="' + (done ? '1' : '0') + '">' +
+        '<button type="button" class="pd-keycap pd-home-menu-row' + (done ? ' pd-keycap-down' : '') + '" data-act="' + act + '" data-done="' + (done ? '1' : '0') + '"' + (now ? ' data-now="1"' : '') + '>' +
           '<span class="pd-home-row-main">' +
             '<span class="pd-home-row-title">' + esc(name) + '</span>' +
-            '<span class="pd-home-row-sub pd-small pd-mute">' + esc(sub) + '</span>' +
+            '<span class="pd-home-row-sub">' + esc(sub) + '</span>' +
           '</span>' +
           state +
         '</button>' +
@@ -115,15 +125,16 @@ PD.ui.home = (function () {
     var estLeft = Math.max(0, ((plan.est && plan.est.max) || EST_N) - ((plan.est && plan.est.n) || 0));
     var foldLeft = Math.max(0, ((plan.solved && plan.solved.max) || EST_N) - ((plan.solved && plan.solved.n) || 0));
     var betLeft = Math.max(0, ((plan.bet && plan.bet.max) || EST_N) - ((plan.bet && plan.bet.n) || 0));
+    var k = primaryInfo(plan).kind;
     return (
       '<section class="pd-home-menu" aria-labelledby="pd-home-menu-h">' +
         '<h2 id="pd-home-menu-h" class="pd-home-menu-title pd-small pd-mute">今日のメニュー</h2>' +
         '<ul class="pd-home-menu-rows">' +
-          menuRow('memo', '暗記', 'タップで答える・1問3秒', left === 0, left + '枚') +
-          menuRow('est', '見積もり', 'ランダムなボードで内訳を当てる・1問5秒', estDone(plan), estLeft + '問') +
-          (foldAvailable(plan) ? menuRow('fold', 'フォールド判断', 'ソルバーで解いたボードで、フォールドか続けるかを答える', foldDone(plan), foldLeft + '問') : '') +
-          (betAvailable(plan) ? menuRow('bet', 'ベット判断', '打つ側の席で、ベットかチェックかを答える', betDone(plan), betLeft + '問') : '') +
-          menuRow('today', 'じっくり', '前提票を1問、欄を順に埋める・約5分', drillDone(plan), '1問') +
+          menuRow('memo', '暗記', 'タップで答える・1問3秒', left === 0, left + '枚', k === 'memo') +
+          menuRow('est', '見積もり', 'ランダムなボードで内訳を当てる・1問5秒', estDone(plan), estLeft + '問', k === 'est') +
+          (foldAvailable(plan) ? menuRow('fold', 'フォールド判断', 'ソルバーで解いたボードで、フォールド・コール・レイズから答える', foldDone(plan), foldLeft + '問', k === 'fold') : '') +
+          (betAvailable(plan) ? menuRow('bet', 'ベット判断', '打つ側の席で、ベットかチェックかを答える', betDone(plan), betLeft + '問', k === 'bet') : '') +
+          menuRow('today', 'じっくり', '前提票を1問、欄を順に埋める・約5分', drillDone(plan), '1問', k === 'drill') +
         '</ul>' +
       '</section>'
     );
@@ -141,7 +152,7 @@ PD.ui.home = (function () {
     var est = estSummary();
     if (est) {
       return (
-        '<a class="pd-card pd-home-grid pd-home-grid-est" href="#map" data-go="map" aria-label="弱点タブの見積もりの地図を開く">' +
+        '<a class="pd-card pd-keycap pd-home-grid pd-home-grid-est" href="#map" data-go="map" aria-label="弱点タブの見積もりの地図を開く">' +
           '<span class="pd-home-grid-head">' +
             '<span class="pd-home-grid-title">弱点マップ</span>' +
             '<span class="pd-home-grid-hint pd-small pd-mute">見積もりの正答率</span>' +
@@ -155,7 +166,7 @@ PD.ui.home = (function () {
       ? mini
       : '<p class="pd-home-empty">まだ記録がありません。<br>最初の1問を確定すると、ここに弱点マップの行が出ます。</p>';
     return (
-      '<a class="pd-card pd-home-grid" href="#map" data-go="map" aria-label="弱点マップを開く">' +
+      '<a class="pd-card pd-keycap pd-home-grid" href="#map" data-go="map" aria-label="弱点マップを開く">' +
         '<span class="pd-home-grid-head">' +
           '<span class="pd-home-grid-title">弱点マップ</span>' +
           '<span class="pd-home-grid-hint pd-small pd-mute">あなたの弱点をマッピング</span>' +

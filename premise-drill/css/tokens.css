@@ -59,8 +59,11 @@
   --font-mono: 'Inter', 'Noto Sans JP', 'Hiragino Sans', system-ui, sans-serif;
 
   /* 形・間隔 */
-  --r: 8px;
-  --r-sm: 4px;
+  --r: 12px;
+  --r-sm: 6px;
+  --r-lg: 16px;         /* キー・面のカード・タイル */
+  --key-edge: #070707;  /* 押せる物の下の縁（押すと沈んで縁が消える） */
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --gap-1: 8px;
   --gap-2: 16px;
   --gap-3: 24px;

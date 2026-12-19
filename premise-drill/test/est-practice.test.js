@@ -307,7 +307,15 @@ module.exports = {
       [appCss.slice(appCss.indexOf('タップ式の出題画面')), estCss, memoCss, mapCss, fs.readFileSync(path.join(CSS, 'ui-home.css'), 'utf8'), fs.readFileSync(path.join(CSS, 'ui-settings.css'), 'utf8')].forEach(function (c) {
         assert.ok(c.indexOf('outline: none') < 0 && c.indexOf('outline: 0') < 0, 'フォーカス表示を消さない');
       });
-      assert.ok(!/animation\s*:/.test(appCss.slice(appCss.indexOf('タップ式の出題画面'))), '出題画面に動きを足さない');
+      // v44：枠（進捗・選択肢の場所）には動きを足さない。動くのは「物として見せる部品」（カードを配る・アクションの札・はんこ）だけで、どれも 0.4 秒以内
+      var kitAt = appCss.indexOf('物として見せる部品');
+      assert.ok(kitAt > appCss.indexOf('タップ式の出題画面'), '物として見せる部品は出題画面の枠の後ろに置く');
+      assert.ok(!/animation\s*:/.test(appCss.slice(appCss.indexOf('タップ式の出題画面'), kitAt)), '出題画面の枠に動きを足さない');
+      (appCss.slice(kitAt).match(/animation\s*:[^;]*;/g) || []).forEach(function (a) {
+        assert.ok(/^animation\s*:\s*(pd-deal|pd-slide|pd-stamp|none)\b/.test(a), '部品の動きは 配る・札・はんこ だけ：' + a);
+        (a.match(/\d+ms/g) || []).forEach(function (ms) { assert.ok(parseInt(ms, 10) <= 400, '動きは 0.4 秒以内：' + a); });
+      });
+      assert.ok(/prefers-reduced-motion/.test(fs.readFileSync(path.join(CSS, 'tokens.css'), 'utf8')), '動きを減らす設定では止める');
 
       // ---------------- 設定2つ ----------------
       var st = ctx.state.settings;
@@ -467,7 +475,7 @@ module.exports = {
       var idxHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
       var swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
       assert.ok(idxHtml.indexOf('?v=26') < 0, 'index.html に ?v=26 が残っていない');
-      assert.ok(idxHtml.indexOf('?v=43') >= 0 && idxHtml.indexOf('?v=31') < 0 && /var V = '43'/.test(swJs));
+      assert.ok(idxHtml.indexOf('?v=44') >= 0 && idxHtml.indexOf('?v=31') < 0 && /var V = '44'/.test(swJs));
     } finally {
       globalThis.setTimeout = realSet;
       globalThis.clearTimeout = realClear;

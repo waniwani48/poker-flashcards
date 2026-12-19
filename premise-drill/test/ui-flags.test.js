@@ -151,7 +151,7 @@ module.exports = {
         if (type === 'D') {
           assert.ok(rec.ref.indexOf('｜' + sit.hero.hand + '｜') >= 0, 'D：ハンド');
           assert.ok(rec.ref.slice(-3) === '｜判断');
-          assert.strictEqual(rec.shown, sit.answer === 'fold' ? 'フォールド' : '続ける');
+          assert.strictEqual(rec.shown, { fold: 'フォールド', keep: '続ける', call: 'コール', raise: 'レイズ' }[sit.answer]);
           seen.D = rec;
         }
         if (type === 'N') { assert.ok(/｜全体の量$/.test(rec.ref)); assert.ok(/^\d+(\.\d)?%$/.test(rec.shown)); seen.N = rec; }
@@ -162,6 +162,30 @@ module.exports = {
       });
       assert.strictEqual(F.list().length, 3);
       F.clear();
+
+      // ---- 3択（コール／レイズ）：ボタン・解の1行・「調べたら違った」の shown ----
+      var base3 = null;
+      for (var k3 = 0; k3 < 60 && !base3; k3++) base3 = S.makeItem({ type: 'D', sit: 'bb_call_btn' }, rng);
+      ['fold', 'call', 'raise'].forEach(function (ans) {
+        var it3 = JSON.parse(JSON.stringify(base3));
+        it3.opts = ['fold', 'call', 'raise'];
+        it3.answer = ans;
+        var ask = estUi.html({ est: { phase: 'ask', mode: 'rank', items: [it3], idx: 0, results: [] } });
+        assert.ok(/data-opts="trio"/.test(ask), '3択は trio');
+        assert.strictEqual((ask.match(/data-act="opt"/g) || []).length, 3);
+        assert.ok(ask.indexOf('>フォールド<') >= 0 && ask.indexOf('>コール<') >= 0 && ask.indexOf('>レイズ<') >= 0 && ask.indexOf('>続ける<') < 0);
+        assert.ok(ask.indexOf('選択肢（フォールド・コール・レイズ）') >= 0);
+        var sctx3 = { est: { phase: 'reveal', mode: 'rank', items: [it3], idx: 0, results: [{ ok: true }], result: { ok: true, unknown: false, pick: ans } } };
+        var rh = estUi.html(sctx3);
+        var verb = { fold: 'フォールドします', call: 'コールします', raise: 'レイズします' }[ans];
+        assert.ok(rh.indexOf('解：' + it3.hero.hand + ' は、ほぼ毎回' + verb + '。') >= 0, '解の1行：' + verb);
+        assert.ok(rh.indexOf('>コールかレイズ<') >= 0 && rh.indexOf('>続ける<') < 0, '凡例');
+        var fr3 = fakeRoot();
+        estUi.render({ innerHTML: '', addEventListener: fr3.root.addEventListener, contains: fr3.root.contains }, sctx3);
+        fr3.fire('click', { target: fr3.btn, preventDefault: function () {} });
+        assert.strictEqual(F.list()[0].shown, { fold: 'フォールド', call: 'コール', raise: 'レイズ' }[ans]);
+        F.clear();
+      });
 
       // ================= 設定：違った記録 =================
       var sctx2 = { state: {} };

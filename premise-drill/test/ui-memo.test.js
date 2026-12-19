@@ -194,6 +194,23 @@ function run(assert) {
   var hPickUnk = memoUi.html(ctxWith({ items: pickItems(), phase: 'reveal', result: { pick: null, ok: false, unknown: true } }));
   assert.ok(/data-v="13" data-state="correct"/.test(hPickUnk) && hPickUnk.indexOf('data-state="wrong"') < 0, 'わからないは正解だけ示す');
   assert.ok(hPickUnk.indexOf('答え：') >= 0 && hPickUnk.indexOf('覚え方：') >= 0, 'わからないは答えと覚え方');
+  // 前提と席（PD.util を用意して確かめる）
+  var realUtil = require(path.join(__dirname, '..', 'js', 'util.js'));
+  var hadUtil = PD.util;
+  PD.util = PD.util && PD.util.premHtml ? PD.util : realUtil;
+  assert.strictEqual(pk.sitId, 'call', 'call のカードに sitId');
+  assert.ok(hPickAsk.indexOf('BTN 2.5bb オープン') >= 0 && hPickAsk.indexOf('100bb・NL50') >= 0, '前提の札');
+  var hPremAsk = memoUi.html(ctxWith({ items: pickItems(), phase: 'ask' }));
+  assert.ok(/pd-seat pd-seat-me"[^]*?<b>BB<\/b>/.test(hPremAsk) && /pd-seat pd-seat-op"[^]*?<b>BTN<\/b>/.test(hPremAsk), '自分 BB・相手 BTN の札');
+  assert.ok(hPremAsk.indexOf('pd-seats') < hPremAsk.indexOf('pd-memo-sit-chip') && hPremAsk.indexOf('pd-memo-sit-chip') < hPremAsk.indexOf('pd-prem'), '席→場面→前提の順');
+  assert.ok(hPickOk.indexOf('BTN 2.5bb オープン') >= 0 && hPickOk.indexOf('pd-seat-me') >= 0, '答えた後も前提と席が残る');
+  assert.ok(/pd-stamp" data-ok="1"/.test(hPickOk) && /pd-stamp" data-ok="0"/.test(hPickNg) && hPickUnk.indexOf('pd-stamp') < 0, '判定のはんこ（わからないは無し）');
+  assert.ok(/class="pd-memo-opt pd-keycap /.test(hPickAsk), '選択肢はキーキャップ');
+  var c3 = realMemoForPick.CARDS.filter(function (c) { return c.id === 'pick_pocket_call3c'; })[0];
+  var h3 = memoUi.html(ctxWith({ items: [{ card: c3, kind: 'pick' }], phase: 'ask' }));
+  assert.ok(/pd-seat pd-seat-me"[^]*?<b>BTN<\/b>/.test(h3) && /pd-seat pd-seat-op"[^]*?<b>BB<\/b>/.test(h3), 'call3c は自分 BTN・相手 BB');
+  assert.ok(h3.indexOf('BB 13bb に 3ベット') >= 0, 'call3c の前提');
+  PD.util = hadUtil;
   var hPickRetry = memoUi.html(ctxWith({ items: [{ card: pk, kind: 'pick', retry: true }], phase: 'ask' }));
   assert.ok(hPickRetry.indexOf('もう一度') >= 0, '再出題の印');
 
@@ -240,7 +257,7 @@ function run(assert) {
   var handCard = realMemoForPick.CARDS.filter(function (c) { return c.id === 'pick_hand_bb_vs_4bet_AJs'; })[0];
   assert.ok(handCard && handCard.hand === 'AJs');
   var hHandAsk = memoUi.html(ctxWith({ items: oneItem(handCard), phase: 'ask' }));
-  assert.strictEqual((hHandAsk.match(/class="pd-memo-opt pd-memo-opt-text"/g) || []).length, 4, '文字の選択肢は pd-memo-opt-text');
+  assert.strictEqual((hHandAsk.match(/class="pd-memo-opt pd-keycap pd-memo-opt-text"/g) || []).length, 4, '文字の選択肢は pd-memo-opt-text');
   ['フォールド', 'コール', 'ジャム', '混合'].forEach(function (t) { assert.ok(hHandAsk.indexOf('>' + t + '<') >= 0, '選択肢 ' + t); });
   assert.ok(hHandAsk.indexOf('pd-hm-cell') < 0, 'ask にレンジ表は出ない');
   var hHand = memoUi.html(ctxWith({ items: oneItem(handCard), phase: 'reveal', result: { pick: 'ジャム', ok: false, unknown: false } }));

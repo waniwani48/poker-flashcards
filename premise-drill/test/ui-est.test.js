@@ -87,6 +87,9 @@ module.exports = {
       assert.ok(/data-phase="ask"/.test(hA) && hA.indexOf('わからない') >= 0);
       assert.strictEqual((hA.match(/data-act="opt"/g) || []).length, 4, 'A は4択');
       assert.ok(hA.indexOf('pd-drill-cardface') >= 0, 'ボードは既存のカード表示');
+      assert.ok(hA.indexOf('class="pd-prem"') >= 0 && hA.indexOf('>100bb・NL50<') >= 0, '見積もりも前提の行を出す');
+      assert.ok(/pd-seat pd-seat-me">(?:(?!<\/span>).)*<b>BB<\/b>/.test(hA) && hA.indexOf('pd-table-act') < 0, '自分の席・アクションの吹き出しは無し');
+      assert.ok(hA.indexOf('pd-keycap') >= 0 && hA.indexOf('pd-nodeal') < 0);
       assert.ok(hA.indexOf('1/10') >= 0 && hA.indexOf('aria-label="1/10"') >= 0, '進捗は 1/10（aria-label にも）');
       assert.ok(m.items.every(function (x) { return x.type === 'A'; }), '10問すべて内訳当て（線当ては出ない）');
       assert.ok(hA.indexOf('線当て') < 0);
@@ -98,6 +101,7 @@ module.exports = {
       assert.strictEqual(m.phase, 'reveal');
       assert.strictEqual(m.result.ok, true);
       var hR = ui.html(ctx);
+      assert.ok(hR.indexOf('pd-nodeal') >= 0 && hR.indexOf('pd-est-res') >= 0 && hR.indexOf('pd-stamp') >= 0, '答えた後');
       assert.ok(hR.indexOf('○') >= 0 && hR.indexOf('pd-est-band') >= 0 && hR.indexOf('実際の値') >= 0, '正解の答え合わせ');
       assert.strictEqual(Object.keys(timers).length, 1, '正解は自動で次へのタイマー');
       assert.strictEqual(timers[seq].ms, 1100);
@@ -185,8 +189,8 @@ module.exports = {
       assert.ok(css.indexOf('outline: none') < 0 && css.indexOf('outline: 0') < 0, 'フォーカス表示を消さない');
       var idx = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
       var sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-      assert.ok(idx.indexOf('css/ui-est.css?v=43') >= 0 && idx.indexOf('js/est.js?v=43') >= 0 && idx.indexOf('js/ui/est.js?v=43') >= 0);
-      assert.ok(sw.indexOf("'./css/ui-est.css'") >= 0 && sw.indexOf("'./js/est.js'") >= 0 && sw.indexOf("'./js/ui/est.js'") >= 0 && sw.indexOf("var V = '43'") >= 0);
+      assert.ok(idx.indexOf('css/ui-est.css?v=44') >= 0 && idx.indexOf('js/est.js?v=44') >= 0 && idx.indexOf('js/ui/est.js?v=44') >= 0);
+      assert.ok(sw.indexOf("'./css/ui-est.css'") >= 0 && sw.indexOf("'./js/est.js'") >= 0 && sw.indexOf("'./js/ui/est.js'") >= 0 && sw.indexOf("var V = '44'") >= 0);
       void home;
     } finally {
       globalThis.setTimeout = realSet;

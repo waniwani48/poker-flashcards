@@ -92,7 +92,7 @@ module.exports = {
       var hhn = home.html(ctx);
       assert.ok(hhn.indexOf('フォールド判断') < 0 && hhn.indexOf('data-act="fold"') < 0, 'ホームに行を出さない');
       assert.ok(hhn.indexOf('ベット判断') < 0 && hhn.indexOf('data-act="bet"') < 0, 'ベット判断の行も出さない');
-      assert.strictEqual((hhn.match(/class="pd-home-menu-row"/g) || []).length, 3);
+      assert.strictEqual((hhn.match(/class="[^"]*pd-home-menu-row(?: [^"]*)?"/g) || []).length, 3);
       assert.strictEqual(app.todayPlan().bet.available, false);
       app.estOpen('bet');
       var hbn = ui.html(ctx);
@@ -137,7 +137,7 @@ module.exports = {
         assert.ok(hs.indexOf('BB コール vs BTN') >= 0 && hs.indexOf('BTN コール vs BB 3ベット') >= 0 && hs.indexOf('打つ側') < 0 && hs.indexOf('おまかせ（毎問ランダム）') >= 0);
         assert.ok(hs.indexOf('BB コール vs BTN') < hs.indexOf('BTN コール vs BB 3ベット') && hs.indexOf('受ける側') >= 0, '3ベットポットは BB コール系の後ろ');
         assert.ok(/data-v="bb_call_btn"[^>]*aria-pressed="true"/.test(hs), '記録が無ければ最初の場面');
-        assert.ok(hs.indexOf('ソルバーで実際に解いたボードから出します。相手のベットに、このハンドでフォールドするか続けるかを答えます。フォールドする量を当てる問題も混ざります（10問）。') >= 0, '説明文');
+        assert.ok(hs.indexOf('ソルバーで実際に解いたボードから出します。相手のベットに、このハンドでフォールドするか、コールするか、レイズするかを答えます。フォールドする量を当てる問題も混ざります（10問）。') >= 0, '説明文');
         assert.ok(hs.indexOf('解いたボード：<span class="pd-mono">' + nBoards + '</span> 枚（読み込み済み <span class="pd-mono">' + S.meta(SIT).loaded + '</span> 枚）') >= 0, '枚数（総数と読み込み済み）');
         assert.ok(S.meta(SIT).loaded >= 1 && S.meta(SIT).loaded <= nBoards, '読み込み済みは1以上・総数以下');
         assert.ok(hs.indexOf(real.note.replace(/&/g, '&amp;')) >= 0, 'データの note（前提）');
@@ -183,12 +183,23 @@ module.exports = {
         var hD = ui.html(ctx);
         assert.ok(/data-phase="ask"/.test(hD) && hD.indexOf('わからない') >= 0 && hD.indexOf('aria-label="1/10"') >= 0, '上＝進捗、下＝わからない');
         assert.ok(hD.indexOf('data-go="home"') >= 0, '×');
-        assert.ok(hD.indexOf('BB が BTN のオープンにコール') >= 0, 'シチュエーションのチップ');
-        assert.ok(hD.indexOf('自分のハンド') >= 0 && hD.indexOf('pd-est-herorow') >= 0);
+        assert.ok(hD.indexOf('aria-label="BB が BTN のオープンにコール"') >= 0 && hD.indexOf('class="pd-table"') >= 0, 'シチュエーションの文は、テーブルのラベルに入る');
+        assert.ok(hD.indexOf('class="pd-hand"') >= 0 && hD.indexOf('pd-est-herorow') < 0 && hD.indexOf('自分のハンド') < 0, '自分のハンドはテーブルの下（札に「自分」と出る）');
+        // 前提・席・アクション
+        assert.ok(hD.indexOf('class="pd-prem"') >= 0 && hD.indexOf('>BTN 2.5bb オープン<') >= 0 && hD.indexOf('>100bb・NL50<') >= 0, '前提の行');
+        assert.ok(/pd-seat pd-seat-me">(?:(?!<\/span>).)*<b>BB<\/b>/.test(hD), '自分の席＝BB');
+        assert.ok(/pd-seat pd-seat-op">(?:(?!<\/span>\s*<).)*<b>BTN<\/b>/.test(hD), '相手の席＝BTN');
+        assert.ok(hD.indexOf('<p class="pd-table-act"><span class="pd-table-chip"></span>BTN が <b>' + itD.size + '%</b> ベット</p>') >= 0, '相手のアクション');
+        assert.ok(hD.indexOf('pd-nodeal') < 0 && hD.indexOf('pd-est-res') < 0 && hD.indexOf('pd-hand-small') < 0, '答える前');
+        assert.ok(hD.indexOf('pd-keycap') >= 0, '選択肢はキー');
         assert.strictEqual((hD.match(/pd-drill-cardface"/g) || []).length, 5, 'ボード3枚＋ハンド2枚');
         assert.ok(hD.indexOf('相手が ' + itD.size + '% ベット。このハンドは？') >= 0, 'D の問い');
-        assert.strictEqual((hD.match(/data-act="opt"/g) || []).length, 2);
-        assert.ok(hD.indexOf('>フォールド<') >= 0 && hD.indexOf('>続ける<') >= 0 && /data-opts="duo"/.test(hD), '横に2つ');
+        // データに a（コール／レイズの区別）が無ければ2択、あれば3択（再生成の前後どちらでも通す）
+        var nOpts = itD.opts.length;
+        assert.ok(nOpts === 2 || nOpts === 3);
+        assert.strictEqual((hD.match(/data-act="opt"/g) || []).length, nOpts);
+        if (nOpts === 2) assert.ok(hD.indexOf('>フォールド<') >= 0 && hD.indexOf('>続ける<') >= 0 && /data-opts="duo"/.test(hD), '横に2つ');
+        else assert.ok(hD.indexOf('>フォールド<') >= 0 && hD.indexOf('>コール<') >= 0 && hD.indexOf('>レイズ<') >= 0 && /data-opts="trio"/.test(hD), '横に3つ');
         // 表示は入れ替え後のカード（元のボードとスートが違うことがある）。コンボ・ハンド名・コード類は画面に出ない
         ['pairPlus', 'kHigh', 'aHigh', 'rest', 'コンボ'].forEach(function (w) { assert.ok(hD.indexOf(w) < 0, '内部の言葉を出さない：' + w); });
         assert.ok(hD.indexOf('pd-hm-grid') < 0 && hD.indexOf('<table') < 0, '答える前は表を出さない');
@@ -199,8 +210,11 @@ module.exports = {
         assert.strictEqual(m.phase, 'reveal');
         assert.strictEqual(m.result.ok, true);
         var hDR = ui.html(ctx);
+        assert.ok(hDR.indexOf('pd-nodeal') >= 0 && hDR.indexOf('pd-est-res') >= 0 && hDR.indexOf('pd-hand-small') >= 0, '答えた後は配り直さない・結果の枠');
+        assert.ok(/class="pd-est-verdict pd-stamp" data-ok="1"/.test(hDR), '正解のスタンプ');
+        assert.strictEqual((hDR.match(/pd-drill-cardface"/g) || []).length, 5, '答えた後もカードは5枚');
         assert.ok(hDR.indexOf('○ 正解') >= 0 && hDR.indexOf('data-state="correct"') >= 0);
-        assert.ok(hDR.indexOf('解：' + itD.hero.hand + ' は、ほぼ毎回' + (itD.answer === 'fold' ? 'フォールドします。' : '続けます。')) >= 0, '1行の解');
+        assert.ok(hDR.indexOf('解：' + itD.hero.hand + ' は、ほぼ毎回' + ({ fold: 'フォールドします。', call: 'コールします。', raise: 'レイズします。', keep: '続けます。' }[itD.answer])) >= 0, '1行の解');
         // 区分ごとの表
         var rows = S.catRows(SIT, itD.board, itD.size);
         assert.ok(rows.length >= 3);
@@ -215,7 +229,7 @@ module.exports = {
         assert.strictEqual((hDR.match(/class="pd-hm-cell"/g) || []).length, 169, '169セル');
         assert.strictEqual((hDR.match(/data-target="1"/g) || []).length, 1, '太枠は1つ（D だけ）');
         assert.ok(hDR.indexOf('data-kind="fold"') >= 0 && hDR.indexOf('data-kind="keep"') >= 0);
-        ['>フォールド<', '>続ける<', '>混ざる<', '自分のハンド（太枠）'].forEach(function (w) { assert.ok(hDR.indexOf(w) >= 0, '凡例：' + w); });
+        ['>フォールド<', '>コールかレイズ<', '>混ざる<', '自分のハンド（太枠）'].forEach(function (w) { assert.ok(hDR.indexOf(w) >= 0, '凡例：' + w); });
         assert.ok(hDR.indexOf('出どころ：ソルバーで解いた解（シングルレイズドポット・' + nBoards + ' 枚のうちの1枚）。混ざるハンドは出題していません。') >= 0, '出どころ');
         assert.ok(hDR.indexOf('GTO Wizard と3枚のボードで照合済みです（ハンドの種類ごとに比べて、はっきりした種類の向きは、すべて一致）。') >= 0, '出どころ：フォールド判断の照合枚数');
         assert.ok(hDR.indexOf('pd-est-premise') >= 0 && hDR.indexOf(real.note.replace(/&/g, '&amp;')) >= 0, '出どころの下に前提');
@@ -230,7 +244,7 @@ module.exports = {
         app.estNext();
         // D・不正解
         var itD2 = m.items[1];
-        var wrong = itD2.answer === 'fold' ? 'keep' : 'fold';
+        var wrong = itD2.opts.filter(function (o) { return o !== itD2.answer; })[0];
         app.estPick(wrong);
         assert.strictEqual(m.result.ok, false);
         var hW = ui.html(ctx);
@@ -334,13 +348,16 @@ module.exports = {
           ['pairPlus', 'kHigh', 'aHigh', 'コンボ'].forEach(function (w) { assert.ok(ha.indexOf(w) < 0, '内部の言葉を出さない：' + w); });
           if (bi.type === 'J') {
             assert.ok(ha.indexOf('BB がチェック。このハンドは？') >= 0 && ha.indexOf('>ベット<') >= 0 && ha.indexOf('>チェック<') >= 0 && /data-opts="duo"/.test(ha));
-            assert.ok(ha.indexOf('pd-est-herorow') >= 0 && (ha.match(/pd-drill-cardface"/g) || []).length === 5);
+            assert.ok(ha.indexOf('class="pd-hand"') >= 0 && (ha.match(/pd-drill-cardface"/g) || []).length === 5);
+            assert.ok(/pd-seat pd-seat-me">(?:(?!<\/span>).)*<b>BTN<\/b>/.test(ha) && /pd-seat pd-seat-op">(?:(?!<\/span>\s*<).)*<b>BB<\/b>/.test(ha), '自分＝BTN・相手＝BB');
+            assert.ok(ha.indexOf('<p class="pd-table-act">BB がチェック</p>') >= 0 && ha.indexOf('pd-table-chip') < 0, 'BB がチェック');
+            assert.ok(ha.indexOf('class="pd-prem"') >= 0 && ha.indexOf('>100bb・NL50<') >= 0);
           } else if (bi.type === 'Q') {
-            assert.ok(ha.indexOf('このボードで、BTN は全体の何%をチェックする？') >= 0 && (ha.match(/data-act="opt"/g) || []).length === 4 && ha.indexOf('pd-est-herorow') < 0);
+            assert.ok(ha.indexOf('このボードで、BTN は全体の何%をチェックする？') >= 0 && (ha.match(/data-act="opt"/g) || []).length === 4 && ha.indexOf('pd-hand') < 0);
           } else if (bi.type === 'R') {
             assert.ok(ha.indexOf('のうち、ベットするのは何割？') >= 0 && ha.indexOf('75〜100%') >= 0);
           } else {
-            assert.ok(ha.indexOf('このハンドで 33% を打つ。相手がフォールドするハンドのうち、いま自分に勝っているのは何割？') >= 0 && ha.indexOf('pd-est-herorow') >= 0 && ha.indexOf('0〜25%') >= 0);
+            assert.ok(ha.indexOf('このハンドで 33% を打つ。相手がフォールドするハンドのうち、いま自分に勝っているのは何割？') >= 0 && ha.indexOf('class="pd-hand"') >= 0 && ha.indexOf('0〜25%') >= 0);
           }
           assert.ok(ha.indexOf('<table') < 0 && ha.indexOf('pd-hm-grid') < 0, '答える前は表を出さない');
           // 最初の J は正解、2問目は不正解、3問目の Q はわからない、他は正解
@@ -461,7 +478,7 @@ module.exports = {
         E.clearRec();
         app.go('home');
         var hh = home.html(ctx);
-        assert.strictEqual((hh.match(/class="pd-home-menu-row"/g) || []).length, 5);
+        assert.strictEqual((hh.match(/class="[^"]*pd-home-menu-row(?: [^"]*)?"/g) || []).length, 5);
         assert.ok(hh.indexOf('data-act="fold"') >= 0 && hh.indexOf('>フォールド判断<') >= 0);
         assert.ok(hh.indexOf('>見積もり<') < hh.indexOf('>フォールド判断<') && hh.indexOf('>フォールド判断<') < hh.indexOf('>ベット判断<') && hh.indexOf('>ベット判断<') < hh.indexOf('>じっくり<'), '行の順');
         assert.ok(hh.indexOf('打つ側の席で、ベットかチェックかを答える') >= 0);
@@ -508,9 +525,9 @@ module.exports = {
         assert.ok(/data-kind="fold"\]\s*\{[^}]*--hm-stripe/.test(css), 'フォールドは地紋つき（色だけに頼らない）');
         var idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
         var sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-        assert.ok(idx.indexOf('js/solved.js?v=43') >= 0 && idx.indexOf('?v=31') < 0, 'index.html は v=39');
+        assert.ok(idx.indexOf('js/solved.js?v=44') >= 0 && idx.indexOf('?v=31') < 0, 'index.html は v=39');
         assert.ok(idx.indexOf('js/est.js?') < idx.indexOf('js/solved.js?') && idx.indexOf('js/solved.js?') < idx.indexOf('js/ui/memo.js?') && idx.indexOf('js/solved.js?') < idx.indexOf('js/ui/est.js?'), 'est の後・ui より前');
-        assert.ok(sw.indexOf("'./js/solved.js'") >= 0 && /var V = '43'/.test(sw));
+        assert.ok(sw.indexOf("'./js/solved.js'") >= 0 && /var V = '44'/.test(sw));
         assert.ok(idx.indexOf('rank.js') < 0 && sw.indexOf('rank.js') < 0, 'rank.js は外れている');
         assert.ok(!fs.existsSync(path.join(JS, 'rank.js')));
         var core = sw.slice(sw.indexOf('var CORE'), sw.indexOf('];', sw.indexOf('var CORE')));

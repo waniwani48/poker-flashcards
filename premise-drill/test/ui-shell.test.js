@@ -125,14 +125,14 @@ module.exports = {
       // 実際の画面：1つの主ボタンと3行メニュー、外したものが無い
       var h = home.html(ctx);
       assert.strictEqual((h.match(/class="[^"]*pd-home-start"/g) || []).length, 1, '主ボタンは1つ');
-      assert.strictEqual((h.match(/class="pd-home-menu-row"/g) || []).length, 3, '解いたデータが無い端末のメニューは3行（暗記・見積もり・じっくり）');
+      assert.strictEqual((h.match(/class="[^"]*pd-home-menu-row(?: [^"]*)?"/g) || []).length, 3, '解いたデータが無い端末のメニューは3行（暗記・見積もり・じっくり）');
       assert.ok(h.indexOf('フォールド判断') < 0 && h.indexOf('data-act="fold"') < 0, 'データが無ければフォールド判断の行は出ない');
       // 解いたデータがある端末：5行・順番は 暗記 → 見積もり → フォールド判断 → ベット判断 → じっくり
       PD.solved = require(path.join(ROOT, 'js', 'solved.js'));
       PD.solved.setData('bb_call_btn', JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'solved', 'bb_call_btn.json'), 'utf8')));
       var h4 = home.html(ctx);
       delete PD.solved;
-      assert.strictEqual((h4.match(/class="pd-home-menu-row"/g) || []).length, 5, 'メニューは5行（暗記・見積もり・フォールド判断・ベット判断・じっくり）');
+      assert.strictEqual((h4.match(/class="[^"]*pd-home-menu-row(?: [^"]*)?"/g) || []).length, 5, 'メニューは5行（暗記・見積もり・フォールド判断・ベット判断・じっくり）');
       assert.ok(h4.indexOf('data-act="bet"') >= 0 && h4.indexOf('打つ側の席で、ベットかチェックかを答える') >= 0, 'ベット判断の行');
       assert.ok(h4.indexOf('data-act="fold"') >= 0, 'フォールド判断の行');
       assert.ok(h4.indexOf('>見積もり<') < h4.indexOf('>フォールド判断<') && h4.indexOf('>フォールド判断<') < h4.indexOf('>ベット判断<') && h4.indexOf('>ベット判断<') < h4.indexOf('>じっくり<'), '行の順番');

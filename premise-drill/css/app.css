@@ -229,18 +229,21 @@ body[data-tabs="on"] #pd-root:has(.pd-bar) {
   gap: 6px;
   min-height: var(--tap);
   padding: 0 16px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line);
   border-radius: var(--r);
-  background: var(--surface);
+  background: var(--surface-2);
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.2;
   text-decoration: none;
-  transition: background-color var(--dur), border-color var(--dur), opacity var(--dur), transform 80ms;
+  box-shadow: 0 3px 0 var(--key-edge);
+  transition: background-color var(--dur), border-color var(--dur), opacity var(--dur), transform 80ms, box-shadow 80ms;
 }
 
+/* 押すと沈む：縁のぶんだけ下がって、縁が消える */
 .pd-btn:active {
-  transform: translateY(1px);
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--key-edge);
 }
 
 .pd-btn:disabled,
@@ -248,6 +251,7 @@ body[data-tabs="on"] #pd-root:has(.pd-bar) {
   opacity: 0.4;
   cursor: not-allowed;
   transform: none;
+  box-shadow: 0 3px 0 var(--key-edge);
 }
 
 .pd-btn:hover {
@@ -257,9 +261,20 @@ body[data-tabs="on"] #pd-root:has(.pd-bar) {
 /* 主ボタン：コミット・次へ。ミント地に黒文字（Wizard の primary） */
 .pd-btn-primary {
   background: var(--lamp);
-  border-color: var(--lamp);
+  border-color: transparent;
   color: var(--lamp-ink);
-  font-weight: 700;
+  font-weight: 800;
+  box-shadow: 0 4px 0 var(--lamp-deep);
+}
+
+.pd-btn-primary:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--lamp-deep);
+}
+
+.pd-btn-primary:disabled,
+.pd-btn-primary[aria-disabled="true"] {
+  box-shadow: 0 4px 0 var(--lamp-deep);
 }
 
 .pd-btn-primary:hover {
@@ -269,9 +284,15 @@ body[data-tabs="on"] #pd-root:has(.pd-bar) {
 /* 外へ出る操作：Wizard・真値 */
 .pd-btn-truth {
   background: var(--truth);
-  border-color: var(--truth);
+  border-color: transparent;
   color: var(--lamp-ink);
-  font-weight: 700;
+  font-weight: 800;
+  box-shadow: 0 4px 0 #17779e;
+}
+
+.pd-btn-truth:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #17779e;
 }
 
 .pd-btn-truth:hover {
@@ -284,6 +305,13 @@ body[data-tabs="on"] #pd-root:has(.pd-bar) {
   border-color: transparent;
   color: var(--ink);
   font-weight: 500;
+  box-shadow: none;
+}
+
+.pd-btn-ghost:active {
+  transform: none;
+  box-shadow: none;
+  background: var(--surface-2);
 }
 
 .pd-btn-ghost:hover {
@@ -304,13 +332,17 @@ body[data-tabs="on"] #pd-root:has(.pd-bar) {
   min-width: 36px;
   padding: 0 12px;
   border: 1px solid var(--line);
-  border-radius: var(--r-sm);
+  border-radius: 10px;
   background: var(--surface-2);
   color: var(--ink);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1;
-  transition: background-color var(--dur), border-color var(--dur), color var(--dur);
+  transition: background-color var(--dur), border-color var(--dur), color var(--dur), transform 80ms;
+}
+
+.pd-chip:active {
+  transform: scale(0.96);
 }
 
 .pd-chip:hover {
@@ -333,7 +365,7 @@ body[data-tabs="on"] #pd-root:has(.pd-bar) {
 .pd-card {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--r);
+  border-radius: var(--r-lg);
   padding: var(--gap-2);
 }
 
@@ -590,6 +622,12 @@ body:has(.pd-q) .pd-header {
   --dock-h: calc(var(--q-opt) + 8px + var(--q-slot) + 16px);
 }
 
+/* 3択（フォールド／コール／レイズ）：横に3つ */
+.pd-q[data-opts="trio"] {
+  --q-opt: 72px;
+  --dock-h: calc(var(--q-opt) + 8px + var(--q-slot) + 16px);
+}
+
 .pd-q[data-opts="cat"] {
   --dock-h: calc(var(--q-row) * 5 + 6px * 4 + 8px + var(--q-slot) + 16px);
 }
@@ -643,9 +681,10 @@ body:has(.pd-q) .pd-header {
 .pd-q-seg {
   flex: 1 1 0;
   min-width: 0;
-  height: 6px;
-  border-radius: 3px;
+  height: 10px;
+  border-radius: 5px;
   background: var(--surface-3);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.4);
 }
 
 .pd-q-seg[data-r="ok"] { background: var(--lamp); }
@@ -687,14 +726,14 @@ body:has(.pd-q) .pd-header {
   flex-direction: column;
   gap: 8px;
   padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
-  background: var(--surface);
-  border-top: 1px solid var(--line);
-  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.4);
+  background: var(--bg);
+  box-shadow: 0 -14px 14px var(--bg);
 }
 
 .pd-q-opts {
   display: grid;
-  gap: 8px;
+  gap: 10px;
+  padding-bottom: 5px; /* キーの下の縁のぶん */
 }
 
 .pd-q[data-opts="num"] .pd-q-opts {
@@ -703,6 +742,11 @@ body:has(.pd-q) .pd-header {
 
 .pd-q[data-opts="duo"] .pd-q-opts {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pd-q[data-opts="trio"] .pd-q-opts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .pd-q[data-opts="cat"] .pd-q-opts {
@@ -741,4 +785,272 @@ body:has(.pd-q) .pd-header {
 
 .pd-q-dock-done {
   gap: 8px;
+}
+
+/* ==========================================================================
+   物として見せる部品（v44）。押せる物は下に縁があり、押すと沈む。カードは配られ、席には札が立つ。
+   ========================================================================== */
+
+/* ---------- キーキャップ：選択肢・タイルの見た目（.pd-btn より大きい物） ---------- */
+.pd-keycap {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  color: var(--ink);
+  box-shadow: 0 5px 0 var(--key-edge), 0 10px 18px rgba(0, 0, 0, 0.35);
+  transition: transform 80ms, box-shadow 80ms, background-color var(--dur), border-color var(--dur);
+}
+
+.pd-keycap:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 var(--key-edge), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.pd-keycap-lamp {
+  background: var(--lamp);
+  border-color: transparent;
+  color: var(--lamp-ink);
+  box-shadow: 0 6px 0 var(--lamp-deep), 0 12px 22px rgba(105, 182, 113, 0.25);
+}
+
+.pd-keycap-lamp:active:not(:disabled) {
+  transform: translateY(5px);
+  box-shadow: 0 1px 0 var(--lamp-deep);
+}
+
+/* 済んだ物：押し込まれたまま */
+.pd-keycap-down {
+  background: var(--surface);
+  box-shadow: 0 2px 0 var(--key-edge);
+  transform: translateY(3px);
+}
+
+/* ---------- 前提の行（答える前に必ず見せる） ---------- */
+.pd-prem {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.pd-prem li {
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--mute);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.pd-prem .pd-prem-pot {
+  border-color: var(--line-strong);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* ---------- 席の札（自分＝ミント、相手＝灰） ---------- */
+.pd-seat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.pd-seat small {
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.pd-seat-op {
+  border: 1px solid var(--line-strong);
+  background: var(--surface-3);
+  color: var(--ink);
+  box-shadow: 0 3px 0 var(--key-edge);
+}
+
+.pd-seat-me {
+  background: var(--lamp);
+  color: var(--lamp-ink);
+  box-shadow: 0 3px 0 var(--lamp-deep);
+}
+
+.pd-seat-d {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-left: -9px;
+  border-radius: 50%;
+  background: #fff;
+  color: #111;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 2px 0 #9a9a9a;
+}
+
+/* 席の札を横に並べる（ボードのない問題） */
+.pd-seats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 0 0 12px;
+}
+
+/* ---------- テーブル：上の縁に相手、下の縁に自分。中にアクションとボード ---------- */
+.pd-table {
+  position: relative;
+  margin: 30px 0 0;
+  padding: 32px 12px 34px;
+  border: 1px solid var(--line);
+  border-radius: 90px / 70px;
+  background: radial-gradient(ellipse at 50% 40%, #2a2a2a, #1a1a1a 70%);
+  box-shadow: inset 0 0 0 6px #161616, inset 0 0 0 7px rgba(170, 251, 178, 0.18), inset 0 10px 30px rgba(0, 0, 0, 0.5);
+  text-align: center;
+}
+
+.pd-table > .pd-seat {
+  position: absolute;
+  left: 50%;
+  z-index: 2;
+  transform: translateX(-50%);
+}
+
+.pd-table > .pd-seat-op { top: -16px; }
+.pd-table > .pd-seat-me { bottom: -16px; }
+
+/* 相手のアクション（「BTN が 75% ベット」「BB がチェック」） */
+.pd-table-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 5px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #111;
+  font-size: 14px;
+  line-height: 1.4;
+  animation: pd-slide 300ms 300ms ease-out backwards;
+}
+
+.pd-table-act b {
+  font-size: 17px;
+}
+
+.pd-table-act:has(.pd-table-chip) {
+  padding-left: 6px;
+}
+
+.pd-table-chip {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 3px dashed rgba(255, 255, 255, 0.75);
+  border-radius: 50%;
+  background: var(--act-raise);
+  box-shadow: 0 2px 0 #8d1f1f;
+}
+
+.pd-table-board {
+  --cw: 58px;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.pd-table-board .pd-drill-cards {
+  gap: 8px;
+}
+
+.pd-table-board .pd-drill-cardface {
+  animation: pd-deal 320ms var(--spring) backwards;
+}
+
+.pd-table-board .pd-drill-cardface:nth-child(2) { animation-delay: 70ms; }
+.pd-table-board .pd-drill-cardface:nth-child(3) { animation-delay: 140ms; }
+
+/* 自分のハンド：テーブルの下に、少し開いて置く */
+.pd-hand {
+  --cw: 76px;
+  display: flex;
+  justify-content: center;
+  margin: 28px 0 6px;
+}
+
+.pd-hand .pd-drill-cards {
+  gap: 0;
+}
+
+.pd-hand .pd-drill-cardface {
+  animation: pd-deal 340ms 200ms var(--spring) backwards;
+}
+
+.pd-hand .pd-drill-cardface:first-child {
+  margin-right: -6px;
+  transform: rotate(-5deg);
+}
+
+.pd-hand .pd-drill-cardface:last-child {
+  transform: rotate(5deg) translateY(3px);
+}
+
+/* 答え合わせの後：ハンドは小さく寄せる。配る動きは繰り返さない */
+.pd-hand-small {
+  --cw: 46px;
+  margin: 22px 0 2px;
+}
+
+.pd-nodeal .pd-drill-cardface,
+.pd-nodeal .pd-table-act {
+  animation: none;
+}
+
+@keyframes pd-deal {
+  from {
+    transform: translateY(-40px) rotate(-12deg);
+    opacity: 0;
+  }
+}
+
+@keyframes pd-slide {
+  from {
+    transform: translateY(-14px);
+    opacity: 0;
+  }
+}
+
+/* ---------- 判定のはんこ ---------- */
+.pd-stamp {
+  display: inline-block;
+  padding: 0 10px;
+  border: 2.5px solid currentColor;
+  border-radius: 10px;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.5;
+  transform: rotate(-4deg);
+  animation: pd-stamp 300ms var(--spring);
+}
+
+.pd-stamp[data-ok="1"] { color: var(--lamp); }
+.pd-stamp[data-ok="0"] { color: var(--umber); }
+
+@keyframes pd-stamp {
+  from {
+    transform: rotate(-4deg) scale(1.8);
+    opacity: 0;
+  }
 }

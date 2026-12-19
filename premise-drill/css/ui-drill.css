@@ -78,24 +78,27 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 42px;
-  height: 56px;
+  flex: none;
+  width: var(--cw, 42px);
+  height: calc(var(--cw, 42px) * 1.36);
   border: 0;
-  border-radius: var(--r-sm);
+  border-radius: calc(var(--cw, 42px) * 0.16);
   background: var(--suit-s);
   color: #fff;
   line-height: 1;
   text-shadow: 0 0 0.5px rgba(0, 0, 0, 0.6), 1px 0 2px rgba(0, 0, 0, 0.6);
+  /* 物としてのカード：上に光、下に厚み、下に影。大きさは親の --cw（カードの幅）で決まる */
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -3px 0 rgba(0, 0, 0, 0.22), 0 4px 8px rgba(0, 0, 0, 0.45);
 }
 
 .pd-drill-rank {
-  font-size: 22px;
-  font-weight: 700;
+  font-size: calc(var(--cw, 42px) * 0.5);
+  font-weight: 800;
 }
 
 .pd-drill-suit {
-  font-size: 13px;
-  margin-top: 2px;
+  font-size: calc(var(--cw, 42px) * 0.34);
+  margin-top: calc(var(--cw, 42px) * 0.04);
 }
 
 .pd-drill-cardface[data-suit="s"] { background: #6b6b6b; }

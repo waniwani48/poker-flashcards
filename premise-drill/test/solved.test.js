@@ -263,6 +263,61 @@ module.exports = {
     build(['Ks7h2c'], function (c, i) { return i % 2 ? 'f' : 'k'; });
     assert.strictEqual(S.makeItem({ type: 'D', sit: SIT }, mulberry(1)), null, 'F も K も無ければ出さない');
 
+    // ---- 出題 D（a あり＝フォールド・コール・レイズの3択） ----
+    // i%5：0=F／-、1=K／C、2=K／R、3=K／-（コールとレイズが混ざる）、4=f／-
+    function stI(c, i) { return 'FKKKf'.charAt(i % 5); }
+    function actStr(n, f) { var o = ''; for (var q = 0; q < n; q++) o += f(q); return o; }
+    function withA(a) { return function (o) { o.r.forEach(function (e) { e.a = typeof a === 'function' ? a(o.n) : a; }); }; }
+    function actI(n) { return actStr(n, function (q) { return '-CR--'.charAt(q % 5); }); }
+    build(BOARDS, stI, withA(actI));
+    var cnt3 = { fold: 0, call: 0, raise: 0 };
+    for (i = 0; i < 900; i++) {
+      var i3 = S.makeItem({ type: 'D', sit: SIT }, mulberry(500 + i));
+      assert.ok(i3 && i3.type === 'D');
+      assert.deepStrictEqual(i3.opts, ['fold', 'call', 'raise'], 'a があれば3択');
+      var d3 = S.decode(SIT, i3.board);
+      var c3 = d3.combos.filter(function (c) { return c.cards === i3.hero.cards; })[0];
+      assert.ok(c3.act && c3.act[i3.size], 'a が読まれている');
+      var st3 = c3.st[i3.size];
+      var ac3 = c3.act[i3.size];
+      assert.ok(st3 === 'F' || (st3 === 'K' && (ac3 === 'C' || ac3 === 'R')), 'K＋- や f は出さない：' + st3 + ac3);
+      assert.strictEqual(i3.answer, st3 === 'F' ? 'fold' : (ac3 === 'C' ? 'call' : 'raise'), '答えは s／a の文字と一致');
+      cnt3[i3.answer]++;
+    }
+    assert.ok(cnt3.fold > 0 && cnt3.call > 0 && cnt3.raise > 0, '3つとも出る：' + JSON.stringify(cnt3));
+    assert.ok(cnt3.fold > cnt3.raise && cnt3.call > cnt3.raise, 'レイズは少なめ：' + JSON.stringify(cnt3));
+    assert.ok(Math.abs(cnt3.fold / 900 - 0.45) < 0.08 && Math.abs(cnt3.call / 900 - 0.40) < 0.08, '配分はおよそ45／40／15：' + JSON.stringify(cnt3));
+    // ある種類が無ければ残りで割り直す（落ちない・止まらない）
+    build(BOARDS, stI, withA(function (n) { return actStr(n, function (q) { return '-C---'.charAt(q % 5); }); }));
+    for (i = 0; i < 120; i++) assert.notStrictEqual(S.makeItem({ type: 'D', sit: SIT }, mulberry(i)).answer, 'raise', 'R が無ければ出ない');
+    build(BOARDS, function (c, q) { return q % 2 ? 'K' : 'F'; }, withA(function (n) { return actStr(n, function () { return 'R'; }); }));
+    var only = {};
+    for (i = 0; i < 120; i++) only[S.makeItem({ type: 'D', sit: SIT }, mulberry(i)).answer] = true;
+    assert.deepStrictEqual(Object.keys(only).sort(), ['fold', 'raise'], 'C が無ければ fold と raise だけ');
+    build(['Ks7h2c'], function (c, q) { return q % 2 ? 'K' : 'f'; }, withA(function (n) { return actStr(n, function () { return '-'; }); }));
+    assert.strictEqual(S.makeItem({ type: 'D', sit: SIT }, mulberry(1)), null, 'K＋- だけなら出さない');
+    // a が無い（古いデータ）は今まで通りの2択
+    build(BOARDS, stI);
+    for (i = 0; i < 60; i++) {
+      var i2 = S.makeItem({ type: 'D', sit: SIT }, mulberry(i));
+      assert.deepStrictEqual(i2.opts, ['fold', 'keep'], 'a が無ければ2択');
+      assert.ok(S.decode(SIT, i2.board).combos.every(function (c) { return c.act === undefined; }), 'act は付かない');
+    }
+    // a が壊れていれば無視（ボードは使える）
+    [['CR', function (n) { return 'C'; }], ['長さ違い', function (n) { return actStr(n - 1, function () { return 'C'; }); }],
+     ['文字違い', function (n) { return actStr(n, function () { return 'X'; }); }], ['数値', function () { return 5; }]].forEach(function (bad) {
+      build(['Ks7h2c', 'As7h2c'], stI, withA(bad[1]));
+      assert.strictEqual(S.boardIds(SIT).length, 2, bad[0] + '：ボードは使える');
+      var dm = S.decode(SIT, 'Ks7h2c');
+      assert.ok(dm.combos.every(function (c) { return c.act === undefined || c.act[33] === undefined; }), bad[0] + '：a は無視');
+      assert.deepStrictEqual(S.makeItem({ type: 'D', sit: SIT }, mulberry(3)).opts, ['fold', 'keep'], bad[0] + '：2択のまま');
+    });
+    // 片方のサイズだけ a がある場合は、そのサイズだけ3択
+    build(['Ks7h2c'], stI, function (o) { o.r[0].a = actI(o.n); });
+    var mixSz = {};
+    for (i = 0; i < 80; i++) { var it5 = S.makeItem({ type: 'D', sit: SIT }, mulberry(i)); mixSz[it5.size] = it5.opts.length; }
+    assert.deepStrictEqual(mixSz, { 33: 3, 75: 2 }, 'サイズごとに判断');
+
     // ---- N ----
     build(BOARDS);
     for (i = 0; i < 80; i++) {
